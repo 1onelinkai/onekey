@@ -1,5 +1,5 @@
 // Updates OneLinkAI itself. Agent updates live in agent-updates.cjs.
-const DEFAULT_UPDATE_URL = 'https://api-dev.wanlian.cloud/api/desktop-updates/stable';
+const DEFAULT_UPDATE_URL = 'https://api.onelinkai.cloud/admin/api/desktop-updates/stable';
 
 function updateFeed(baseURL, platform, arch) {
   const url = new URL(baseURL);
@@ -13,7 +13,7 @@ function updateFeed(baseURL, platform, arch) {
 }
 
 function createSoftwareUpdates({ updater, dialog, getWindow = () => null, version,
-  enabled = true, baseURL = DEFAULT_UPDATE_URL, apiURL, platform = process.platform, arch = process.arch }) {
+  enabled = true, baseURL = DEFAULT_UPDATE_URL, apiURL, platform = process.platform, arch = process.arch, logger = null }) {
   let state = { status: enabled ? 'idle' : 'disabled', currentVersion: version, latestVersion: null, percent: 0, error: null };
   let pending;
   let info;
@@ -27,6 +27,8 @@ function createSoftwareUpdates({ updater, dialog, getWindow = () => null, versio
   };
 
   if (enabled) {
+    // electron-updater defaults to console, whose launcher pipe can be closed.
+    updater.logger = logger;
     updater.autoDownload = false;
     updater.autoInstallOnAppQuit = false;
     updater.autoRunAppAfterInstall = true;

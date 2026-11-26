@@ -4,10 +4,10 @@ info:
   version: 1.0.0
   description: macOS 使用 JSON 版本接口及 DMG，Windows 使用 YAML 清单及 NSIS EXE。匿名 HTTPS 访问。
 servers:
-  - url: https://api-dev.wanlian.cloud
+  - url: https://api.onelinkai.cloud
 security: []
 paths:
-  /api/desktop-updates/latest:
+  /admin/api/desktop-updates/latest:
     get:
       operationId: getMacRelease
       summary: macOS 查询最新版本
@@ -53,7 +53,7 @@ paths:
           description: 对应架构尚未发布。
         '503':
           description: 服务暂不可用。
-  /api/desktop-updates/stable/win32/{arch}/latest.yml:
+  /admin/api/desktop-updates/stable/win32/{arch}/latest.yml:
     parameters:
       - $ref: '#/components/parameters/WindowsArch'
     get:
@@ -70,7 +70,7 @@ paths:
           description: 对应架构尚未发布。
         '503':
           description: 服务暂不可用。
-  /api/desktop-updates/stable/win32/{arch}/{filename}:
+  /admin/api/desktop-updates/stable/win32/{arch}/{filename}:
     parameters:
       - $ref: '#/components/parameters/WindowsArch'
       - name: filename

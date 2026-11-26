@@ -101,7 +101,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://api-dev.wanlian.cloud/api/desktop-updates/stable",
+        "url": "https://api.onelinkai.cloud/admin/api/desktop-updates/stable",
         "useMultipleRangeRequest": false
       }
     ],

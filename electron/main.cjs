@@ -6,6 +6,7 @@ const {
   session,
   Tray,
   Menu,
+  MenuItem,
   nativeImage,
   net,
   dialog,
@@ -54,6 +55,33 @@ function showWindow() {
   mainWindow.focus();
 }
 
+function openDebugConsole() {
+  if (!mainWindow || mainWindow.isDestroyed()) showWindow();
+  const contents = mainWindow?.webContents;
+  if (!contents || contents.isDestroyed()) return;
+  const showConsole = () => {
+    const devtools = contents.isDestroyed() ? null : contents.devToolsWebContents;
+    if (!devtools || devtools.isDestroyed()) return;
+    devtools.executeJavaScript('DevToolsAPI.showPanel("console")').catch(console.error);
+  };
+  if (contents.isDevToolsOpened()) showConsole();
+  else contents.once("devtools-opened", showConsole);
+  contents.openDevTools({ mode: "detach", activate: true });
+}
+
+function createDebugMenu() {
+  const menu = Menu.getApplicationMenu() || Menu.buildFromTemplate([
+    ...(process.platform === "darwin" ? [{ role: "appMenu" }] : []),
+    { role: "editMenu" },
+    { role: "windowMenu" },
+  ]);
+  menu.append(new MenuItem({
+    label: "调试",
+    submenu: [{ id: "open-debug-console", label: "打开调试控制台", accelerator: "Control+H", click: openDebugConsole }],
+  }));
+  Menu.setApplicationMenu(menu);
+}
+
 function createTray() {
   let icon;
   if (process.platform === "darwin") {
@@ -77,6 +105,7 @@ function createTray() {
       mainWindow.webContents.send("onelink:scan");
     } },
     { type: "separator" },
+    { label: "打开调试控制台", click: openDebugConsole },
     { label: "退出 One Key", click: () => app.quit() },
   ]));
   tray.on("double-click", showWindow);
@@ -125,6 +154,13 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     openExternal(url);
     return { action: "deny" };
+  });
+  mainWindow.webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || !input.control || input.meta || input.alt || input.shift ||
+        (input.code !== "KeyH" && input.key?.toLowerCase() !== "h")) return;
+    event.preventDefault();
+    if (input.isAutoRepeat) return;
+    openDebugConsole();
   });
   mainWindow.webContents.on("will-navigate", (event, url) => {
     if (url !== entryUrl) {
@@ -694,13 +730,20 @@ function createWindow() {
 }
 
 app.whenReady().then(async () => {
+  if (process.argv.includes('--storage-self-test')) {
+    process.stderr.write('Credential storage self-test is not implemented in this application; verification cannot pass this check.\n');
+    app.exit(2);
+    return;
+  }
   const softwareUpdatesEnabled = app.isPackaged && !smokeTest && !flowTest &&
     (process.platform !== 'linux' || !!process.env.APPIMAGE);
   const softwareUpdater = !softwareUpdatesEnabled ? null : process.platform === 'darwin'
     ? new (require('./mac-dmg-update.cjs').createMacDmgUpdaterClass())()
     : require('electron-updater').autoUpdater;
+  const updateLogger = require('./update-logger.cjs').createUpdateLogger(path.join(app.getPath('logs'), 'software-updates.log'));
   const softwareUpdates = require('./software-updates.cjs').createSoftwareUpdates({
     updater: softwareUpdater,
+    logger: updateLogger,
     dialog, getWindow: () => mainWindow, version: app.getVersion(), enabled: softwareUpdatesEnabled,
     baseURL: process.env.ONELINK_SOFTWARE_UPDATE_URL,
     apiURL: process.env.ONELINK_SOFTWARE_UPDATE_API_URL || require('../build/software-update.json').apiURL,
@@ -711,7 +754,7 @@ app.whenReady().then(async () => {
     event.preventDefault();
     updateCleanupStarted = true;
     // Wait for an active read-only mount to detach before exiting the process.
-    softwareUpdater.disposePreparedUpdate().catch(console.error).finally(() => app.quit());
+    softwareUpdater.disposePreparedUpdate().catch(updateLogger.error).finally(() => app.quit());
   });
   // Squirrel.Mac closes windows before app.before-quit; bypass close-to-tray then.
   nativeAutoUpdater.on('before-quit-for-update', () => { quitting = true; });
@@ -936,6 +979,7 @@ app.whenReady().then(async () => {
       }
     });
   }
+  createDebugMenu();
   createTray();
   createWindow();
   if (softwareUpdatesEnabled) {

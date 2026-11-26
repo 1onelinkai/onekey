@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { createSoftwareUpdates, updateFeed } = require('./software-updates.cjs');
 
-function fixture({ answers = [], result = { isUpdateAvailable: true, updateInfo: { version: '0.4.0', releaseNotes: '改进稳定性' } }, enabled = true, baseURL, apiURL } = {}) {
+function fixture({ answers = [], result = { isUpdateAvailable: true, updateInfo: { version: '0.4.0', releaseNotes: '改进稳定性' } }, enabled = true, baseURL, apiURL, logger } = {}) {
   const updater = new EventEmitter();
   const calls = { checks: 0, downloads: 0, installs: [], dialogs: [] };
   updater.setFeedURL = value => { calls.feed = value; };
@@ -11,7 +11,7 @@ function fixture({ answers = [], result = { isUpdateAvailable: true, updateInfo:
   updater.downloadUpdate = async () => { calls.downloads++; updater.emit('download-progress', { percent: 54 }); updater.emit('update-downloaded'); return ['/verified/package']; };
   updater.quitAndInstall = (...args) => calls.installs.push(args);
   const dialog = { showMessageBox: async options => { calls.dialogs.push(options); return { response: answers.shift() ?? 1 }; } };
-  const service = createSoftwareUpdates({ updater, dialog, version: '0.3.2', platform: 'darwin', arch: 'arm64', enabled, baseURL, apiURL });
+  const service = createSoftwareUpdates({ updater, dialog, version: '0.3.2', platform: 'darwin', arch: 'arm64', enabled, baseURL, apiURL, logger });
   return { updater, calls, service };
 }
 
@@ -150,4 +150,23 @@ test('DMG preparation remains busy until verified ZIP reaches the native bridge'
   complete();
   await pending;
   assert.equal(service.status().status, 'ready');
+});
+
+
+test('packaged software updates use production endpoints independently of platform APIs', () => {
+  const { DEFAULT_UPDATE_URL } = require('./software-updates.cjs');
+  const config = require('../build/software-update.json');
+  const publish = require('../package.json').build.publish[0];
+  assert.equal(DEFAULT_UPDATE_URL, 'https://api.onelinkai.cloud/admin/api/desktop-updates/stable');
+  assert.equal(publish.url, DEFAULT_UPDATE_URL);
+  assert.equal(config.apiURL, 'https://api.onelinkai.cloud/admin/api/desktop-updates/latest');
+  const { calls } = fixture({ apiURL: config.apiURL });
+  assert.equal(calls.feed.url, config.apiURL);
+  assert.equal(calls.feed.provider, 'custom');
+});
+
+test('updater uses the supplied file logger and disables the default console otherwise', () => {
+  const logger = { info() {}, warn() {}, error() {}, debug() {} };
+  assert.equal(fixture({ logger }).updater.logger, logger);
+  assert.equal(fixture().updater.logger, null);
 });

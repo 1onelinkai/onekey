@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { runProcessGroup } from './run-process-group.mjs';
 
 const execute = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -55,7 +56,7 @@ try {
   await launchThroughFinder(app, 'Extracted application with download quarantine', 'quarantined-profile');
   let binary = path.join(app, 'Contents/MacOS/One Key');
   const { stdout: architecture } = await execute('/usr/bin/file', [binary]);
-  const { stdout } = await execute(binary, ['--smoke-test', `--user-data-dir=${path.join(isolated, 'fresh-user-data')}`], {
+  const { stdout } = await runProcessGroup(binary, ['--smoke-test', `--user-data-dir=${path.join(isolated, 'fresh-user-data')}`], {
     cwd: isolated,
     env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TMPDIR: tmpdir() },
     timeout: 30000,
@@ -69,7 +70,7 @@ try {
       await execute('/usr/bin/ditto', [app, relocated]);
       binary = path.join(relocated, 'Contents/MacOS/One Key');
     }
-    const { stdout: storageResult } = await execute(binary, ['--storage-self-test', `--user-data-dir=${path.join(isolated, 'storage-test-profile')}`], {
+    const { stdout: storageResult } = await runProcessGroup(binary, ['--storage-self-test', `--user-data-dir=${path.join(isolated, 'storage-test-profile')}`], {
       cwd: isolated, env: { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', TMPDIR: tmpdir() }, timeout: 15000,
     });
     if (!storageResult.includes(`"phase":"${phase}"`) || !storageResult.includes('"storage":true'))

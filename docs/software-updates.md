@@ -2,9 +2,11 @@
 
 适用：OneLinkAI macOS、Windows。接口匿名访问，统一使用 HTTPS。版本号使用 SemVer，如 `0.3.3`。
 
+正式更新服务：`https://api.onelinkai.cloud`。软件更新使用独立地址配置。
+
 ## 1. macOS 查询最新版本
 
-`GET /api/desktop-updates/latest`
+`GET /admin/api/desktop-updates/latest`
 
 请求头：`Accept: application/json`。响应头：`Cache-Control: no-cache`。
 
@@ -15,7 +17,7 @@
 | currentVersion | 是 | 当前版本号 |
 
 ```http
-GET /api/desktop-updates/latest?platform=darwin&arch=arm64&currentVersion=0.3.2
+GET /admin/api/desktop-updates/latest?platform=darwin&arch=arm64&currentVersion=0.3.2
 ```
 
 有新版本返回 `200 application/json`：
@@ -43,7 +45,7 @@ GET /api/desktop-updates/latest?platform=darwin&arch=arm64&currentVersion=0.3.2
 
 ## 2. Windows 查询最新版本
 
-`GET /api/desktop-updates/stable/win32/{arch}/latest.yml`
+`GET /admin/api/desktop-updates/stable/win32/{arch}/latest.yml`
 
 `arch`：`x64`、`arm64`、`ia32`。响应：`200 application/yaml`，`Cache-Control: no-cache`。
 
