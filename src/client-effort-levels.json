@@ -18,7 +18,9 @@
     "low",
     "medium",
     "high",
-    "xhigh"
+    "xhigh",
+    "max",
+    "ultra"
   ],
   "openclaw": [
     "off",
@@ -34,7 +36,8 @@
     "low",
     "medium",
     "high",
-    "xhigh"
+    "xhigh",
+    "max"
   ],
   "hermes": [
     "none",

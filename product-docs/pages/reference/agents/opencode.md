@@ -36,8 +36,14 @@ provider.onelinkai.options.apiKey。
 - `name`：模型显示名称。
 - `contextWindow`：上下文窗口。
 - `maxTokens`：最大输出 Token。
+- `supportsImages`：图片输入。
+- `supportsReasoning`：推理能力。
+- `inputModalities`：输入类型。
+- `outputModalities`：输出类型。
+- `supportsTools`：工具调用。
+- `cost`：模型价格。
 
-上下文与输出规格写入模型 limit，显示名与实际请求 ID 分开。
+支持上下文、输出、图片、PDF、音频、视频输入及输出类型。沿用已有 V1/V2 格式；V1 推理写 reasoning，V2 保留原生 variants 并提示无法直接转换的推理开关。实际支持取决于模型与服务商。
 
 没有为本应用开放额外的通用推理档位映射。
 
@@ -78,7 +84,10 @@ provider.onelinkai.options.apiKey。
 {
   "name": "示例显示名称",
   "contextWindow": 128000,
-  "maxTokens": 8192
+  "maxTokens": 8192,
+  "supportsImages": true,
+  "supportsTools": true,
+  "supportsReasoning": true
 }
 ```
 
@@ -99,7 +108,18 @@ provider.onelinkai.options.apiKey。
           "limit": {
             "context": 128000,
             "output": 8192
-          }
+          },
+          "modalities": {
+            "input": [
+              "text",
+              "image"
+            ],
+            "output": [
+              "text"
+            ]
+          },
+          "tool_call": true,
+          "reasoning": true
         }
       },
       "npm": "@ai-sdk/openai-compatible"

@@ -4,7 +4,7 @@ function validateProtocols(value, allowed = supported) {
   return [...new Set(value)];
 }
 const providerProtocols = provider => provider.protocols || [provider.protocol];
-const modelProtocols = (provider, model) => model.protocols || [provider.protocol];
+const modelProtocols = (provider, model) => model.protocols || providerProtocols(provider);
 function resolveModelProtocol(provider, model, requested) {
   const available = modelProtocols(provider, model).filter(value => providerProtocols(provider).includes(value));
   const protocol = requested || (available.includes(provider.protocol) ? provider.protocol : available[0]);

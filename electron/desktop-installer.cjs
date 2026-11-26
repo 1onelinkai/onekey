@@ -3,6 +3,11 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { createReadStream } = require('node:fs');
 
+function transientDownloadError(error) {
+  return ['TimeoutError', 'AbortError'].includes(error.name) ||
+    /timed?[_ ]?out|connection|fetch failed|network|ECONN|ENET|EAI_AGAIN|HTTP (408|429|5\d\d)\b/i.test(error.message + ' ' + (error.cause?.code || error.code || ''));
+}
+
 const desktops = {
   vscode: { cask: 'visual-studio-code', app: 'Visual Studio Code.app', host: 'update.code.visualstudio.com' },
   zed: { cask: 'zed', app: 'Zed.app', host: 'github.com' },
@@ -55,46 +60,80 @@ async function installDesktop({ client, home, root, system, fetcher, execute, lo
     const archive = path.join(cache, artifact.sha256 + (/\.zip(?:$|\?)/.test(artifact.url) || client === 'vscode' ? '.zip' : '.dmg'));
     let downloaded = false;
     for (const route of routes) {
-      state.phase = 'downloading';
-      log('下载安装包：' + route.name);
-      try {
-        const previous = await fs.lstat(archive).catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
-        if (previous && (!previous.isFile() || previous.isSymbolicLink())) throw new Error('下载缓存不是普通文件');
-        let offset = previous?.size || 0;
-        if (offset) {
-          const cachedHash = crypto.createHash('sha256');
-          for await (const chunk of createReadStream(archive)) cachedHash.update(chunk);
-          if (cachedHash.digest('hex') === artifact.sha256) { log('已校验完整下载缓存'); markDownloaded(route); downloaded = true; break; }
+      let lastError;
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        state.phase = 'downloading';
+        log('下载安装包：' + route.name + (attempt > 1 ? '（自动重试）' : ''));
+        try {
+          const previous = await fs.lstat(archive).catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
+          if (previous && (!previous.isFile() || previous.isSymbolicLink())) throw new Error('下载缓存不是普通文件');
+          let offset = previous?.size || 0;
+          if (offset) {
+            const cachedHash = crypto.createHash('sha256');
+            for await (const chunk of createReadStream(archive)) cachedHash.update(chunk);
+            if (cachedHash.digest('hex') === artifact.sha256) { log('已校验完整下载缓存'); markDownloaded(route); downloaded = true; break; }
+          }
+          if (offset) log('尝试断点续传：' + (offset / 1024 ** 2).toFixed(1) + ' MiB');
+          const response = await fetcher(route.url, { redirect: 'follow', headers: offset ? { Range: 'bytes=' + offset + '-' } : {}, signal: AbortSignal.timeout(20 * 60 * 1000) });
+          if (response.status === 416) {
+            const hash = crypto.createHash('sha256');
+            for await (const chunk of createReadStream(archive)) hash.update(chunk);
+            if (hash.digest('hex') === artifact.sha256) { markDownloaded(route); downloaded = true; break; }
+            await fs.rm(archive, { force: true }); throw new Error('下载缓存不完整，已清理，下次重新下载');
+          }
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          if (offset && response.status === 206 && !String(response.headers.get('content-range')).startsWith('bytes ' + offset + '-')) throw new Error('续传响应位置无效');
+          if (response.status !== 206) offset = 0;
+          const handle = await fs.open(archive, offset ? 'a' : 'w', 0o600);
+          const hash = crypto.createHash('sha256');
+          if (offset) for await (const chunk of createReadStream(archive)) hash.update(chunk);
+          let bytes = offset; let last = 0;
+          try {
+            for await (const chunk of response.body) {
+              bytes += chunk.length;
+              if (bytes > 2 * 1024 ** 3) throw new Error('安装包超过 2 GiB 限制');
+              hash.update(chunk); await handle.writeFile(chunk);
+              if (Date.now() - last > 2000) { log('已下载 ' + (bytes / 1024 ** 2).toFixed(1) + ' MiB'); last = Date.now(); }
+            }
+          } finally { await handle.close(); }
+          if (hash.digest('hex') !== artifact.sha256) { await fs.rm(archive, { force: true }); throw new Error('安装包 SHA-256 不匹配'); }
+          markDownloaded(route);
+          downloaded = true; break;
+        } catch (error) {
+          lastError = error;
+          log(route.name + ' 失败：' + error.message);
+          if (!transientDownloadError(error)) break;
         }
-        if (offset) log('尝试断点续传：' + (offset / 1024 ** 2).toFixed(1) + ' MiB');
-        const response = await fetcher(route.url, { redirect: 'follow', headers: offset ? { Range: 'bytes=' + offset + '-' } : {}, signal: AbortSignal.timeout(20 * 60 * 1000) });
-        if (response.status === 416) {
+      }
+      if (downloaded) break;
+      // curl uses the installer's resolved HTTP/SOCKS bridge environment. Electron
+      // net.fetch follows Chromium's proxy settings and ignores these variables.
+      if (lastError && transientDownloadError(lastError)) {
+        const fallback = { name: route.name + '（系统下载）', url: route.url, available: false };
+        state.routes.downloads.push(fallback);
+        log('切换系统下载，使用相同官方安装包地址及 SHA-256 校验');
+        try {
+          const args = ['--fail', '--location', '--proto', '=https', '--proto-redir', '=https',
+            '--connect-timeout', '20', '--max-time', '1200', '--max-filesize', String(2 * 1024 ** 3),
+            '--retry', '2', '--retry-delay', '1', '--retry-connrefused', '--silent', '--show-error'];
+          const previous = await fs.lstat(archive).catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
+          if (previous && (!previous.isFile() || previous.isSymbolicLink())) throw new Error('下载缓存不是普通文件');
+          if (previous?.size) args.push('--continue-at', '-');
+          await execute('/usr/bin/curl', [...args, '--output', archive, route.url], { timeout: 21 * 60 * 1000 });
+          if ((await fs.stat(archive)).size > 2 * 1024 ** 3) throw new Error('安装包超过 2 GiB 限制');
           const hash = crypto.createHash('sha256');
           for await (const chunk of createReadStream(archive)) hash.update(chunk);
-          if (hash.digest('hex') === artifact.sha256) { markDownloaded(route); downloaded = true; break; }
-          await fs.rm(archive, { force: true }); throw new Error('下载缓存不完整，已清理，下次重新下载');
-        }
-        if (!response.ok) throw new Error('HTTP ' + response.status);
-        if (offset && response.status === 206 && !String(response.headers.get('content-range')).startsWith('bytes ' + offset + '-')) throw new Error('续传响应位置无效');
-        if (response.status !== 206) offset = 0;
-        const handle = await fs.open(archive, offset ? 'a' : 'w', 0o600);
-        const hash = crypto.createHash('sha256');
-        if (offset) for await (const chunk of createReadStream(archive)) hash.update(chunk);
-        let bytes = offset; let last = 0;
-        try {
-          for await (const chunk of response.body) {
-            bytes += chunk.length;
-            if (bytes > 2 * 1024 ** 3) throw new Error('安装包超过 2 GiB 限制');
-            hash.update(chunk); await handle.writeFile(chunk);
-            if (Date.now() - last > 2000) { log('已下载 ' + (bytes / 1024 ** 2).toFixed(1) + ' MiB'); last = Date.now(); }
+          if (hash.digest('hex') !== artifact.sha256) {
+            await fs.rm(archive, { force: true });
+            throw new Error('安装包 SHA-256 不匹配');
           }
-        } finally { await handle.close(); }
-        if (hash.digest('hex') !== artifact.sha256) { await fs.rm(archive, { force: true }); throw new Error('安装包 SHA-256 不匹配'); }
-        markDownloaded(route);
-        downloaded = true; break;
-      } catch (error) { log(route.name + ' 失败：' + error.message); }
+          markDownloaded(fallback);
+          downloaded = true;
+          break;
+        } catch (error) { lastError = error; log(fallback.name + ' 失败：' + error.message); }
+      }
     }
-    if (!downloaded) throw new Error('所有安装包线路失败，未写入应用目录');
+    if (!downloaded) throw new Error('安装包下载失败，尚未安装客户端。请检查网络或代理后重试，也可从官网手动安装');
     state.phase = 'extracting';
     let unpacked;
     if (archive.endsWith('.zip')) {

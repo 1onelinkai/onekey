@@ -488,9 +488,135 @@ for (const outcome of ['authorize', 'cancel', 'failure', 'no-removal', 'ordinary
 });
 
 test('Windows unknown install opens system management without claiming removal', async () => {
+  let opened = 0;
   const service = createUninstaller({platform:'win32', detect:async()=>[{id:'workbuddy', installed:true, bundle:'C:\\Apps\\WorkBuddy.exe'}],
-    execute:async(file,args)=>{assert.equal(file,'explorer.exe');assert.deepEqual(args,['ms-settings:appsfeatures']);},
+    openExternal: async uri => { assert.equal(uri, 'ms-settings:appsfeatures'); opened++; },
+    execute:async()=>assert.fail('must use the OS protocol handler'),
     trashItem:async()=>assert.fail('must not delete external app')});
   assert.equal((await service.plan('workbuddy')).kind,'system-settings');
-  assert.equal((await service.uninstall({client:'workbuddy',target:'C:\\Apps\\WorkBuddy.exe'})).removed,false);
+  const result = await service.uninstall({client:'workbuddy',target:'C:\\Apps\\WorkBuddy.exe'});
+  assert.equal(result.removed,false);
+  assert.equal(result.remaining,true);
+  assert.equal(opened, 1);
+});
+
+for (const fails of [false, true]) test(`Windows system uninstall handles Settings failure with Control Panel (failure=${fails})`, async () => {
+  let attempts = 0;
+  const target = 'C:\\Users\\admin\\AppData\\Local\\hermes\\bin\\hermes.exe';
+  const service = createUninstaller({ platform: 'win32',
+    detect: async () => [{ id: 'hermes', installed: true, executable: target }],
+    openExternal: async uri => { assert.equal(uri, 'ms-settings:appsfeatures'); throw new Error('protocol handler unavailable'); },
+    execute: async (file, args, options) => {
+      attempts++;
+      assert.equal(file, 'control.exe');
+      assert.deepEqual(args, ['appwiz.cpl']);
+      assert.equal(options.windowsHide, true);
+      if (fails) throw new Error('control unavailable');
+    },
+    trashItem: async () => assert.fail('must not delete external app'),
+  });
+  const action = service.uninstall({ client: 'hermes', target });
+  if (fails) await assert.rejects(action, /Windows 设置 → 应用 → 已安装的应用/);
+  else {
+    const result = await action;
+    assert.equal(result.removed, false);
+    assert.equal(result.remaining, true);
+    assert.match(result.message, /程序和功能/);
+  }
+  assert.equal(attempts, 1);
+});
+
+for (const platform of ['darwin', 'win32']) test(`legacy Pi package uninstalls on ${platform}`, async t => {
+  const pkg = '@mariozechner/pi-coding-agent';
+  const f = await npmFixture(t, 'pi', pkg, 'pi');
+  let executable = f.executable;
+  let module = f.module;
+  if (platform === 'win32') {
+    module = path.join(f.prefix, 'node_modules', pkg);
+    await fs.mkdir(path.dirname(module), { recursive: true });
+    await fs.rename(f.module, module);
+    executable = path.join(f.prefix, 'pi.cmd');
+    await fs.writeFile(executable, '@echo off\nnode "%dp0%/node_modules/' + pkg + '/cli.js" %*');
+    const npmRoot = path.join(f.prefix, 'node_modules/npm');
+    await fs.mkdir(path.join(npmRoot, 'bin'), { recursive: true });
+    await fs.writeFile(path.join(npmRoot, 'package.json'), '{"name":"npm"}');
+    await fs.writeFile(path.join(npmRoot, 'bin/npm-cli.js'), 'npm');
+    await fs.writeFile(path.join(f.prefix, 'node.exe'), 'runtime');
+  }
+  let removed = false;
+  const service = createUninstaller({ home: f.home, platform,
+    detect: async () => removed ? [] : [{ id: 'pi', installed: true, executable }],
+    execute: async (file, args) => {
+      if (file === 'where.exe') return { stdout: '' };
+      assert.equal(args.at(-1), pkg);
+      assert.equal(args[args.indexOf('--prefix') + 1], f.prefix);
+      await fs.unlink(executable); await fs.rm(module, { recursive: true }); removed = true;
+    }, trashItem: async () => assert.fail('must use npm') });
+  assert.equal((await service.plan('pi')).source, 'npm · ' + pkg);
+  assert.equal((await service.uninstall({ client: 'pi', target: executable })).removed, true);
+});
+
+for (const [id, pkg] of Object.entries(packages)) test(`custom npm prefix with separate runtime: ${id}`, async t => {
+  const f = await npmFixture(t, id, pkg, commandNames[id] || id);
+  await fs.unlink(path.join(f.prefix, 'bin/node'));
+  await fs.rm(path.join(f.prefix, 'lib/node_modules/npm'), { recursive: true });
+  const runtime = path.join(f.home, 'separate-runtime');
+  const node = path.join(runtime, 'bin/node');
+  const npm = path.join(runtime, 'lib/node_modules/npm/bin/npm-cli.js');
+  await fs.mkdir(path.dirname(node), { recursive: true });
+  await fs.mkdir(path.dirname(npm), { recursive: true });
+  await fs.writeFile(node, 'shared runtime', { mode: 0o755 });
+  await fs.writeFile(npm, 'shared npm');
+  await fs.writeFile(path.join(runtime, 'lib/node_modules/npm/package.json'), '{"name":"npm"}');
+  const config = path.join(f.home, 'client-config'); await fs.writeFile(config, 'keep');
+  let removed = false;
+  const service = createUninstaller({ home: f.home, platform: 'darwin', env: { PATH: path.dirname(node) },
+    detect: async () => removed ? [] : [f.item], execute: async (file, args) => {
+      assert.equal(file, node); assert.equal(args[0], npm);
+      assert.equal(args[args.indexOf('--prefix') + 1], f.prefix); assert.equal(args.at(-1), pkg);
+      await fs.unlink(f.executable); await fs.rm(f.module, { recursive: true }); removed = true;
+    } });
+  assert.equal((await service.plan(id)).kind, 'external-npm');
+  assert.equal((await service.uninstall({ client: id, target: f.executable })).removed, true);
+  assert.equal(await fs.readFile(node, 'utf8'), 'shared runtime');
+  assert.equal(await fs.readFile(npm, 'utf8'), 'shared npm');
+  assert.equal(await fs.readFile(config, 'utf8'), 'keep');
+});
+
+test('npm package inside Homebrew Node never uninstalls the shared Node formula', async t => {
+  const f = await npmFixture(t, 'pi', packages.pi, 'pi');
+  const keg = path.join(f.home, 'brew/Cellar/node/24.0.0');
+  await fs.mkdir(path.dirname(keg), { recursive: true });
+  await fs.rename(f.prefix, keg);
+  await fs.writeFile(path.join(keg, 'INSTALL_RECEIPT.json'), '{}');
+  const brew = path.join(f.home, 'brew/bin/brew');
+  await fs.mkdir(path.dirname(brew), { recursive: true });
+  await fs.writeFile(brew, 'brew', { mode: 0o755 });
+  const executable = path.join(keg, 'bin/pi');
+  await fs.unlink(executable); await fs.symlink(path.join(keg, 'lib/node_modules', packages.pi, 'cli.js'), executable);
+  const service = createUninstaller({ home: f.home, platform: 'darwin',
+    detect: async () => [{ id: 'pi', installed: true, executable }], execute: async () => assert.fail('plan only') });
+  const plan = await service.plan('pi');
+  assert.equal(plan.kind, 'external-npm'); assert.equal(plan.args.at(-1), packages.pi);
+  assert.equal(plan.args[plan.args.indexOf('--prefix') + 1], keg);
+});
+
+test('separate npm runtime cannot bypass package ownership checks', async t => {
+  const f = await npmFixture(t, 'pi', '@mariozechner/pi-coding-agent', 'pi');
+  await fs.writeFile(path.join(f.module, 'package.json'), JSON.stringify({ name: 'unrelated', bin: { pi: 'cli.js' } }));
+  const service = createUninstaller({ home: f.home, platform: 'darwin', detect: async () => [f.item],
+    execute: async () => assert.fail('must not execute'), trashItem: async () => assert.fail('must not trash') });
+  assert.equal((await service.plan('pi')).supported, false);
+  await assert.rejects(service.uninstall({ client: 'pi', target: f.executable }), /外部/);
+});
+
+test('additional symlink resolves the original global npm prefix', async t => {
+  const f = await npmFixture(t, 'pi', '@mariozechner/pi-coding-agent', 'pi');
+  const alias = path.join(f.home, '.local/bin/pi');
+  await fs.mkdir(path.dirname(alias), { recursive: true }); await fs.symlink(f.executable, alias);
+  const service = createUninstaller({ home: f.home, platform: 'darwin',
+    detect: async () => [{ id: 'pi', installed: true, executable: alias }], execute: async () => assert.fail('plan only') });
+  const plan = await service.plan('pi');
+  assert.equal(plan.kind, 'external-npm'); assert.equal(plan.target, alias);
+  assert.equal(plan.args[plan.args.indexOf('--prefix') + 1], await fs.realpath(f.prefix));
 });

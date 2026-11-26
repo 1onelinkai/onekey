@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: macOS 使用 JSON 版本接口及 DMG，Windows 使用 YAML 清单及 NSIS EXE。匿名 HTTPS 访问。
 servers:
-  - url: https://www.onelinkai.cloud
+  - url: https://api-dev.wanlian.cloud
 security: []
 paths:
   /api/desktop-updates/latest:

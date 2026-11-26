@@ -188,7 +188,7 @@ test('服务商和模型分别保存多协议，拒绝越界和空协议并保�
   assert.deepEqual(await store.listProviders(), snapshot);
 });
 
-test('旧数据升级后保留模型原协议，修改默认拉取协议不会改变模型协议', async () => {
+test('旧数据升级后保留模型原协议，新建模型继承服务商全部协议', async () => {
   let saved = { providers: [{ id: 'legacy', name: 'Old', protocol: 'openai', baseURL: 'https://example.com', models: [{ id: 'old', name: 'Old', enabled: true }] }] };
   const store = createLocalProviderStore({ storage: { load: () => structuredClone(saved), save: value => { saved = structuredClone(value); } } });
   assert.deepEqual((await store.listProviders())[0].protocols, ['openai']);
@@ -196,5 +196,55 @@ test('旧数据升级后保留模型原协议，修改默认拉取协议不会�
   await store.updateProvider('legacy', { protocols: ['openai', 'responses'], protocol: 'responses' });
   assert.deepEqual((await store.listModels())[0].protocols, ['openai']);
   await store.createModel('legacy', { id: 'new' });
-  assert.deepEqual((await store.listModels())[1].protocols, ['responses']);
+  assert.deepEqual((await store.listModels())[1].protocols, ['openai', 'responses']);
+});
+
+test('手动模型默认继承服务商协议，显式协议限制和旧数据回退保持一致', async () => {
+  const { modelProtocols, resolveModelProtocol } = require('./provider-protocols.cjs');
+  const store = createLocalProviderStore();
+  const provider = await store.createProvider({ name: 'Multi', baseURL: 'https://example.com', protocol: 'openai', protocols: ['openai', 'responses', 'anthropic'], apiKey: 'inherit-secret' });
+  const model = await store.createModel(provider.id, { id: 'manual' });
+  assert.deepEqual(model.protocols, provider.protocols);
+  assert.deepEqual((await store.listModels())[0].protocols, provider.protocols);
+  assert.deepEqual((await store.listProviders())[0].models[0].protocols, provider.protocols);
+  assert.deepEqual(modelProtocols(provider, { id: 'legacy' }), provider.protocols);
+  assert.equal(resolveModelProtocol(provider, model, 'responses'), 'responses');
+  await store.updateModel(provider.id, model.id, { protocols: ['openai'] });
+  const restricted = (await store.listModels())[0];
+  assert.deepEqual(restricted.protocols, ['openai']);
+  assert.throws(() => resolveModelProtocol(provider, restricted, 'responses'), /不支持/);
+});
+
+
+test('imported image declarations survive selection, synchronization and configuration', async t => {
+  const store = createLocalProviderStore();
+  const provider = await store.createProvider({ name: 'Image test', baseURL: 'https://example.com', protocol: 'responses', apiKey: 'test-image-secret' });
+  await store.selectModels(provider.id, [{ id: 'vision', supportsImages: true }, { id: 'text', supportsImages: false }]);
+  await store.syncModels(provider.id, [{ id: 'vision', supportsImages: false }, { id: 'new', supportsImages: true }]);
+  const models = await store.listModels();
+  assert.deepEqual(models.map(m => m.supportsImages), [true, false, true]);
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'onekey-import-image-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const bin = path.join(root, 'bin'); await fs.mkdir(bin); await fs.writeFile(path.join(bin, 'codex'), 'fixture', { mode: 0o700 });
+  const service = require('./agents.cjs').createAgentService({ home: root, dataDir: path.join(root, 'state'), env: { PATH: bin }, command: async () => ({ stdout: '1.0.0' }) });
+  const saved = await store.getCredential(provider.id);
+  for (const model of models) {
+    const plan = await service.preview({ client: 'codex', model: model.id, protocol: 'responses', apiKey: saved.apiKey, baseURL: saved.baseURL, modelSettings: model });
+    const catalog = JSON.parse(plan.files.find(f => f.path.endsWith('onekey-model-catalog.json')).content);
+    assert.equal(catalog.models[0].input_modalities.includes('image'), model.supportsImages);
+  }
+});
+
+test('full metadata roundtrips across create, edit, sync and selection without overwriting explicit false', async () => {
+  const store = createLocalProviderStore();
+  const provider = await store.createProvider({ name: 'Full', baseURL: 'https://example.com', protocol: 'openai', apiKey: 'test-full-secret' });
+  const metadata = { inputModalities: ['text', 'image', 'pdf', 'audio', 'video'], outputModalities: ['text', 'audio'], reasoningLevels: ['none', 'high'], supportsParallelToolCalls: false, thinkingLevelMap: { off: 'none', high: 'high', xhigh: null } };
+  await store.createModel(provider.id, { id: 'test', ...metadata, supportsReasoning: false });
+  await store.updateModel(provider.id, 'test', { name: 'Edited' });
+  await store.syncModels(provider.id, [{ id: 'test', contextWindow: 256000, supportsReasoning: true }]);
+  await store.selectModels(provider.id, [{ id: 'test', ...metadata, maxTokens: 32000, supportsParallelToolCalls: true }]);
+  const model = (await store.listModels())[0];
+  for (const [key, value] of Object.entries(metadata)) assert.deepEqual(model[key], value, key);
+  assert.equal(model.contextWindow, 256000); assert.equal(model.maxTokens, 32000);
+  assert.equal(model.supportsReasoning, false); assert.equal(model.name, 'Edited');
 });

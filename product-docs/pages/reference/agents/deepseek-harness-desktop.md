@@ -51,30 +51,22 @@
 ### ~/.dsh/profiles/desktop/cordis.patch.yml
 
 ```yaml
-[
-  {
-      id: llm-pi-ai,
-      name: "@deepseek-ai/dsh-llm-pi-ai",
-      config:
-        {
-          providers:
-            {
-              onelinkai:
-                {
-                  displayName: OneLinkAI,
-                  apiKeyEnv: ONELINKAI_API_KEY,
-                  api: openai-completions,
-                  baseURL: https://api.example.com/v1,
-                  models: [ { id: example-model, name: example-model } ]
-                }
-            }
-        }
-    },
-  {
-      id: agent-default-model,
-      config: { provider: onelinkai, model: example-model }
-    }
-]
+- id: llm-pi-ai
+  name: "@deepseek-ai/dsh-llm-pi-ai"
+  config:
+    providers:
+      onelinkai:
+        displayName: OneLinkAI
+        apiKeyEnv: ONELINKAI_API_KEY
+        api: openai-completions
+        baseURL: https://api.example.com/v1
+        models:
+          - id: example-model
+            name: example-model
+- id: agent-default-model
+  config:
+    provider: onelinkai
+    model: example-model
 ```
 
 ### ~/.dsh/.credentials.yaml
@@ -99,39 +91,27 @@
 ### ~/.dsh/profiles/desktop/cordis.patch.yml
 
 ```yaml
-[
-  {
-      id: llm-pi-ai,
-      name: "@deepseek-ai/dsh-llm-pi-ai",
-      config:
-        {
-          providers:
-            {
-              onelinkai:
-                {
-                  displayName: OneLinkAI,
-                  apiKeyEnv: ONELINKAI_API_KEY,
-                  api: openai-completions,
-                  baseURL: https://api.example.com/v1,
-                  models:
-                    [
-                      {
-                          id: example-model,
-                          name: 示例显示名称,
-                          contextWindow: 128000,
-                          maxTokens: 8192,
-                          input: [ text, image ]
-                        }
-                    ]
-                }
-            }
-        }
-    },
-  {
-      id: agent-default-model,
-      config: { provider: onelinkai, model: example-model }
-    }
-]
+- id: llm-pi-ai
+  name: "@deepseek-ai/dsh-llm-pi-ai"
+  config:
+    providers:
+      onelinkai:
+        displayName: OneLinkAI
+        apiKeyEnv: ONELINKAI_API_KEY
+        api: openai-completions
+        baseURL: https://api.example.com/v1
+        models:
+          - id: example-model
+            name: 示例显示名称
+            contextWindow: 128000
+            maxTokens: 8192
+            input:
+              - text
+              - image
+- id: agent-default-model
+  config:
+    provider: onelinkai
+    model: example-model
 ```
 
 ### ~/.dsh/.credentials.yaml

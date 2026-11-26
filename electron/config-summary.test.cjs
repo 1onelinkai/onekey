@@ -20,3 +20,18 @@ test('only model configuration counts; unrelated settings and redacted values do
   assert.equal(configSummary(snapshot('claude', { model: '<REDACTED>' })).state, 'none');
   assert.equal(configSummary({ client: 'codex', files: [{ status: 'error' }] }).state, 'unreadable');
 });
+
+test('ZCode 4 reads provider models and default selection before legacy config', () => {
+  const data = snapshot('zcode', { schemaVersion: 1, config: {
+    defaultModelSelection: { providerId: 'custom', modelId: 'second' },
+    providerConfigRules: { providerRules: [{ providerId: 'custom', config: { personalModelIds: ['first', 'second'] } }, { providerId: 'disabled', enabled: false, config: { personalModelIds: ['hidden'] } }] },
+  } }, '/config/provider_config.json');
+  data.files.push({ path: '/config/config.json', status: 'present', format: 'json', content: '{"model":"old/model"}' });
+  const result = configSummary(data);
+  assert.equal(result.model, 'second');
+  assert.deepEqual(result.models, ['second', 'first']);
+  data.files[0].status = 'error';
+  assert.equal(configSummary(data).state, 'unreadable');
+  data.files[0].status = 'missing';
+  assert.equal(configSummary(data).model, 'model');
+});

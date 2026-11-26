@@ -100,3 +100,13 @@ test('OpenClaw JSON5 settings retain unquoted settings and redact secrets', asyn
   assert.match(file.content, /high/);
   assert.equal(file.content.includes('json5-private'), false);
 });
+
+test('ZCode 4 provider config is inspected with nested credentials redacted', async t => {
+  const { root, service, put } = await fixture(t);
+  await put(path.join(root, '.zcode/v2/provider_config.json'), JSON.stringify({ schemaVersion: 1, config: { providerConfigRules: { providerRules: [{ providerId: 'custom', config: { access: { type: 'api-key', apiKey: 'zcode-private-secret' }, personalModelIds: ['custom-model'] } }] } } }));
+  const result = await service.inspectConfig('zcode');
+  assert.equal(result.files[0].status, 'present');
+  assert.match(result.files[0].path, /provider_config.json$/);
+  assert.match(result.files[0].content, /custom-model/);
+  assert.ok(!JSON.stringify(result).includes('zcode-private-secret'));
+});

@@ -1,7 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { validateModelSettings } = require('./model-settings.cjs');
+const { validateModelSettings, labels } = require('./model-settings.cjs');
 const providerDetails = input => {
   const result = {};
   if (input.notes !== undefined) {
@@ -109,14 +109,14 @@ function createLocalProviderStore({ file, storage, encryption = { encrypt: value
   }
   async function createModel(providerId, input = {}) {
     const data = await read(); const provider = data.providers.find(item => item.id === providerId); if (!provider) throw new Error('模型服务商不存在');
-    const modelId = validateModel(input.id); const model = { ...Object.fromEntries(Object.entries(validateModelSettings(input)).filter(([key]) => ['name', 'contextWindow', 'maxTokens', 'supportsImages', 'supportsTools', 'supportsReasoning'].includes(key))), id: modelId, protocols: validateProtocols(input.protocols || [provider.protocol], providerProtocols(provider)), name: String(input.name || modelId).trim().slice(0, 120), enabled: input.enabled !== false, isDefault: false };
+    const modelId = validateModel(input.id); const model = { ...validateModelSettings(input), id: modelId, protocols: validateProtocols(input.protocols || providerProtocols(provider), providerProtocols(provider)), name: String(input.name || modelId).trim().slice(0, 120), enabled: input.enabled !== false, isDefault: false };
     if (provider.models.some(item => item.id === modelId)) throw new Error('模型已存在'); provider.models.push(model); provider.updatedAt = new Date().toISOString(); await write(data); return model;
   }
   async function updateModel(providerId, modelId, input = {}) {
     const data = await read(); const provider = data.providers.find(item => item.id === providerId); if (!provider) throw new Error('模型服务商不存在'); const model = provider.models.find(item => item.id === modelId); if (!model) throw new Error('模型不存在');
     if (input.protocols !== undefined) model.protocols = validateProtocols(input.protocols, providerProtocols(provider));
     const settings = validateModelSettings({ ...model, ...input });
-    for (const field of ['contextWindow', 'maxTokens', 'supportsImages', 'supportsTools', 'supportsReasoning']) {
+    for (const field of Object.keys(labels).filter(key => key !== 'name')) {
       if (settings[field] !== undefined) model[field] = settings[field]; else delete model[field];
     }
     if (input.name !== undefined) model.name = String(input.name || model.id).trim().slice(0, 120); if (input.enabled !== undefined) {
@@ -135,25 +135,30 @@ function createLocalProviderStore({ file, storage, encryption = { encrypt: value
   async function listModels() { const data = await read(); return data.providers.flatMap(provider => provider.models.map(model => ({ ...model, providerId: provider.id, providerName: provider.name, protocol: provider.protocol, protocols: modelProtocols(provider, model), baseURL: provider.baseURL }))); }
   async function syncModels(providerId, models) {
     // Validate the complete response before changing the encrypted store.
-    const incoming = models.map(model => ({ id: validateModel(model.id), name: String(model.name || model.id).slice(0, 120), ...(model.protocols !== undefined ? { protocols: validateProtocols(model.protocols) } : {}) }));
+    const incoming = models.map(model => ({ ...validateModelSettings(model), id: validateModel(model.id), name: String(model.name || model.id).slice(0, 120), ...(model.protocols !== undefined ? { protocols: validateProtocols(model.protocols) } : {}) }));
     const data = await read();
     const provider = data.providers.find(item => item.id === providerId);
     if (!provider) throw new Error('模型服务商不存在');
     incoming.forEach(model => validateProtocols(model.protocols || [provider.protocol], providerProtocols(provider)));
-    for (const model of incoming) if (!provider.models.some(item => item.id === model.id)) provider.models.push({ ...model, enabled: true, isDefault: false });
+    for (const model of incoming) {
+      const existing = provider.models.find(item => item.id === model.id);
+      if (existing) {
+        for (const [key, value] of Object.entries(model)) if (existing[key] === undefined) existing[key] = value;
+      } else provider.models.push({ ...model, enabled: true, isDefault: false });
+    }
     provider.updatedAt = new Date().toISOString();
     await write(data);
     return incoming;
   }
   async function selectModels(providerId, models) {
     if (!Array.isArray(models) || models.length > 10000) throw new Error('模型选择无效');
-    const incoming = models.map(model => ({ id: validateModel(model.id), name: String(model.name || model.id).slice(0, 120), ...(model.protocols !== undefined ? { protocols: validateProtocols(model.protocols) } : {}) }));
+    const incoming = models.map(model => ({ ...validateModelSettings(model), id: validateModel(model.id), name: String(model.name || model.id).slice(0, 120), ...(model.protocols !== undefined ? { protocols: validateProtocols(model.protocols) } : {}) }));
     if (new Set(incoming.map(model => model.id)).size !== incoming.length) throw new Error('模型选择包含重复 ID');
     const data = await read();
     const provider = data.providers.find(item => item.id === providerId);
     if (!provider) throw new Error('模型服务商不存在');
     incoming.forEach(model => validateProtocols(model.protocols || [provider.protocol], providerProtocols(provider)));
-    provider.models = incoming.map(model => provider.models.find(item => item.id === model.id) || { ...model, enabled: true, isDefault: false });
+    provider.models = incoming.map(model => ({ ...model, enabled: true, isDefault: false, ...provider.models.find(item => item.id === model.id) }));
     if (data.defaultModel?.providerId === providerId && !provider.models.some(model => model.id === data.defaultModel.modelId)) data.defaultModel = null;
     provider.updatedAt = new Date().toISOString();
     await write(data);

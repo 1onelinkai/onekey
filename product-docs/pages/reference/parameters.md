@@ -58,19 +58,19 @@ Pi、Zed、WorkBuddy、VS Code 若只填一个大于默认128000的 maxTokens，
 | --- | --- |
 | [claude](/reference/agents/claude) | 最大输出 Token、推理档位、子代理模型 |
 | [claude-desktop](/reference/agents/claude-desktop) | 模型显示名称、1M 上下文变体、推理档位 |
-| [codex](/reference/agents/codex) | 上下文窗口、推理档位、自动压缩阈值、审查模型 |
+| [codex](/reference/agents/codex) | 模型显示名称、上下文窗口、推理档位、自动压缩阈值、审查模型、图片输入、可用推理档位、并行工具调用 |
 | [gemini](/reference/agents/gemini) | 模型显示名称、最大输出 Token、思考 Token 预算 |
 | [grok](/reference/agents/grok) | 上下文窗口 |
-| [opencode](/reference/agents/opencode) | 模型显示名称、上下文窗口、最大输出 Token |
-| [openclaw](/reference/agents/openclaw) | 模型显示名称、上下文窗口、最大输出 Token、图片输入、推理能力、推理档位、子代理模型 |
-| [pi](/reference/agents/pi) | 模型显示名称、上下文窗口、最大输出 Token、图片输入、推理能力、推理档位 |
+| [opencode](/reference/agents/opencode) | 模型显示名称、上下文窗口、最大输出 Token、图片输入、推理能力、输入类型、输出类型、工具调用、模型价格 |
+| [openclaw](/reference/agents/openclaw) | 模型显示名称、上下文窗口、最大输出 Token、图片输入、推理能力、推理档位、子代理模型、模型价格 |
+| [pi](/reference/agents/pi) | 模型显示名称、上下文窗口、最大输出 Token、图片输入、推理能力、推理档位、思考档位映射、模型价格 |
 | [minimax](/reference/agents/minimax) | 模型显示名称、上下文窗口、最大输出 Token、图片输入 |
 | [deepseek-harness](/reference/agents/deepseek-harness) | 模型显示名称、上下文窗口、最大输出 Token、图片输入 |
-| [zed](/reference/agents/zed) | 模型显示名称、上下文窗口、最大输出 Token、图片输入、工具调用 |
+| [zed](/reference/agents/zed) | 模型显示名称、上下文窗口、最大输出 Token、图片输入、工具调用、并行工具调用 |
 | [vscode](/reference/agents/vscode) | 模型显示名称、上下文窗口、最大输出 Token、图片输入、工具调用、推理能力 |
-| [zcode](/reference/agents/zcode) | 模型显示名称、上下文窗口、最大输出 Token、图片输入 |
-| [workbuddy](/reference/agents/workbuddy) | 模型显示名称、上下文窗口、最大输出 Token、图片输入、工具调用、推理能力 |
-| [hermes](/reference/agents/hermes) | 上下文窗口、推理档位 |
+| [zcode](/reference/agents/zcode) | 上下文窗口、最大输出 Token、图片输入、工具调用、输入类型 |
+| [workbuddy](/reference/agents/workbuddy) | 模型显示名称、上下文窗口、最大输出 Token、图片输入、工具调用、推理能力、思考档位映射 |
+| [hermes](/reference/agents/hermes) | 上下文窗口、推理档位、图片输入 |
 | [deepseek-harness-desktop](/reference/agents/deepseek-harness-desktop) | 模型显示名称、上下文窗口、最大输出 Token、图片输入 |
 
 <!-- /CAPABILITY_MATRIX -->

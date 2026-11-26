@@ -35,7 +35,7 @@ import {
 } from "lucide-react";
 import "./desktop.css";
 import "./soft-theme.css";
-import { parseConfigSource, selectAvailableModel, configModelPresentation } from "./config-selection.mjs";
+import { parseConfigSource, selectAvailableModel, configModelPresentation, compatibleModelProtocols } from "./config-selection.mjs";
 import requestFields from "./request-fields.json";
 import clientCapabilities from "./client-capabilities.json";
 import clientSettingNotes from "./client-setting-notes.json";
@@ -233,6 +233,7 @@ export default function DesktopApp() {
   const modelPickerRef = useRef(null);
   const loadId = useRef(0),
     orgId = useRef(0);
+  const scanPending = useRef(null);
   const orgName = organizations.find(item => item.id === org)?.name || "选择组织";
   const modelCategories = ["全部", ...new Set(models.filter(item => item.showInSquare !== false).map(item => item.category || "其他"))];
   const [modelSearch, setModelSearch] = useState(null);
@@ -297,16 +298,27 @@ export default function DesktopApp() {
     }
   }
   async function scan() {
+    if (scanPending.current) return scanPending.current;
     setScanning(true);
-    try {
-      setDetected(await invoke("detect"));
+    scanPending.current = invoke("detect").then(items => {
+      setDetected(items);
       setLastScan(new Date());
-    } catch (e) {
-      setError(e.message);
-    } finally {
+    }).catch(e => setError(e.message)).finally(() => {
+      scanPending.current = null;
       setScanning(false);
-    }
+    });
+    return scanPending.current;
   }
+  useEffect(() => {
+    if (!api) return;
+    const refresh = () => { if (document.visibilityState !== 'hidden') scan(); };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
   async function openInstall(client, update = false) {
     setInstallPlan(null);
     if (!installation?.running) setInstallation(null);
@@ -524,18 +536,28 @@ export default function DesktopApp() {
     setResult(null);
   }
   const selectedModelSettings = activeKey ? {} : localModels.find(item => item.providerId === providerId && item.id === model) || {};
-  const configurationProtocols = activeKey ? clientProtocols(clientId) : (selectedModelSettings.protocols || []).filter(item => clientProtocols(clientId).includes(item));
+  const configurationProtocols = activeKey ? clientProtocols(clientId) : compatibleModelProtocols(localProviders.find(item => item.id === providerId), selectedModelSettings, clientProtocols(clientId));
   const configurationProtocolKey = configurationProtocols.join(',');
   useEffect(() => {
     if (modal?.type !== 'configure' || activeKey) return;
     setProtocol(current => configurationProtocols.includes(current) ? current : configurationProtocols[0] || '');
   }, [modal?.type, activeKey, providerId, model, clientId, configurationProtocolKey]);
-  const modelSettings = { contextWindow: selectedModelSettings.contextWindow || "", maxTokens: selectedModelSettings.maxTokens || "", supportsImages: selectedModelSettings.supportsImages ?? "", supportsTools: selectedModelSettings.supportsTools ?? "", supportsReasoning: selectedModelSettings.supportsReasoning ?? "", ...modelOverrides };
+  const modelSettings = { ...selectedModelSettings, ...modelOverrides };
   const input = () => ({ ...(activeKey ? { keyId: activeKey } : { providerId }), client: clientId, model, protocol, modelSettings, ...(clientId === "deepseek-harness" ? { dshProfile } : {}) });
   const refreshHistory = async () => {
     const [entries, clients] = await Promise.all([invoke('history'), invoke('detect')]);
     setHistory(entries); setDetected(clients);
   };
+  const [restorePreview, setRestorePreview] = useState(null);
+  const [restorePreviewError, setRestorePreviewError] = useState('');
+  useEffect(() => {
+    if (modal?.type !== 'restore') return;
+    let active = true;
+    setRestorePreview(null); setRestorePreviewError('');
+    invoke('restorePreview', modal.entry.id).then(value => { if (active) setRestorePreview(value); })
+      .catch(error => { if (active) setRestorePreviewError(error.message || '读取备份失败'); });
+    return () => { active = false; };
+  }, [modal?.type, modal?.entry?.id]);
   async function restore(entry, force = false) {
     const ok = await run("restore", async () => {
       await invoke("restore", force ? { id: entry.id, force: true } : entry.id);
@@ -596,7 +618,7 @@ export default function DesktopApp() {
         <div className="sidebar-bottom">
           <a
             className="nav-item"
-            href="https://www.onelinkai.cloud"
+            href="https://dev.wanlian.cloud"
             target="_blank"
             rel="noreferrer"
           >
@@ -1047,9 +1069,9 @@ export default function DesktopApp() {
                   {!collapsed && <div className="provider-model-section"><div className="provider-model-heading"><div><strong>模型</strong><small>{provider.models.length ? `${provider.models.filter(item => item.enabled).length} / ${provider.models.length} 个已启用` : "还没有模型"}</small></div><span>支持选择导入或手动录入</span></div><ProviderModelList provider={provider} busy={!!busy}
                     onToggle={item => run("toggle-model", async () => { await invoke("updateLocalModel", { providerId: provider.id, id: item.id, enabled: !item.enabled }); await refreshLocal(); })}
                     onSetDefault={item => run("default-model", async () => { await invoke("setDefaultLocalModel", { providerId: provider.id, modelId: item.id }); await refreshLocal(); })}
-                    onEdit={item => setEditingModel({ providerId: provider.id, id: item.id, name: item.name, protocols: item.protocols || [provider.protocol], contextWindow: item.contextWindow || "", maxTokens: item.maxTokens || "", supportsImages: item.supportsImages ?? "", supportsTools: item.supportsTools ?? "", supportsReasoning: item.supportsReasoning ?? "" })}
+                    onEdit={item => setEditingModel({ ...item, providerId: provider.id, id: item.id, name: item.name, protocols: item.protocols || provider.protocols || [provider.protocol], contextWindow: item.contextWindow || "", maxTokens: item.maxTokens || "", supportsImages: item.supportsImages ?? "", supportsTools: item.supportsTools ?? "", supportsReasoning: item.supportsReasoning ?? "" })}
                     onDelete={item => run("delete-model", async () => { await invoke("deleteLocalModel", { providerId: provider.id, id: item.id }); await refreshLocal(); })}
-                  /><div className="provider-model-add"><label><span>模型 ID</span><input placeholder="例如 gpt-4o、deepseek-chat" value={providerId === provider.id ? modelDraft.id : ""} onChange={e => { setProviderId(provider.id); setModelDraft(v => ({ ...(providerId === provider.id ? v : emptyModel()), id: e.target.value })); }} /></label><label><span>显示名称 <em>可选</em></span><input placeholder="默认使用模型 ID" value={providerId === provider.id ? modelDraft.name : ""} onChange={e => { setProviderId(provider.id); setModelDraft(v => ({ ...(providerId === provider.id ? v : emptyModel()), name: e.target.value })); }} /></label><button className="button" disabled={!!busy || providerId !== provider.id || !modelDraft.id.trim() || modelDraft.protocols?.length === 0} onClick={() => run("create-model", async () => { await invoke("createLocalModel", { ...modelDraft, providerId: provider.id, id: modelDraft.id.trim() }); setModelDraft(emptyModel()); await refreshLocal(); })}><Pencil size={14} />手动添加模型</button></div><details className="model-advanced"><summary>模型规格 <span>可选</span></summary><ProtocolChoices label="模型支持的协议" value={providerId === provider.id ? modelDraft.protocols || [provider.protocol] : [provider.protocol]} options={provider.protocols} onChange={protocols => { setProviderId(provider.id); setModelDraft(current => ({ ...(providerId === provider.id ? current : emptyModel()), protocols })); }} /><ModelSettingsFields value={providerId === provider.id ? modelDraft : emptyModel()} onChange={updater => { setProviderId(provider.id); setModelDraft(current => typeof updater === "function" ? updater(providerId === provider.id ? current : emptyModel()) : updater); }} /><p className="settings-help">模型规格用于所有应用的一键配置；请填写服务商公布的实际限制。</p></details></div>}
+                  /><div className="provider-model-add"><label><span>模型 ID</span><input placeholder="例如 gpt-4o、deepseek-chat" value={providerId === provider.id ? modelDraft.id : ""} onChange={e => { setProviderId(provider.id); setModelDraft(v => ({ ...(providerId === provider.id ? v : emptyModel()), id: e.target.value })); }} /></label><label><span>显示名称 <em>可选</em></span><input placeholder="默认使用模型 ID" value={providerId === provider.id ? modelDraft.name : ""} onChange={e => { setProviderId(provider.id); setModelDraft(v => ({ ...(providerId === provider.id ? v : emptyModel()), name: e.target.value })); }} /></label><button className="button" disabled={!!busy || providerId !== provider.id || !modelDraft.id.trim() || modelDraft.protocols?.length === 0} onClick={() => run("create-model", async () => { await invoke("createLocalModel", { ...modelDraft, providerId: provider.id, id: modelDraft.id.trim() }); setModelDraft(emptyModel()); await refreshLocal(); })}><Pencil size={14} />手动添加模型</button></div><details className="model-advanced"><summary>模型规格 <span>可选</span></summary><ProtocolChoices label="模型支持的协议" value={providerId === provider.id ? modelDraft.protocols || provider.protocols || [provider.protocol] : provider.protocols || [provider.protocol]} options={provider.protocols} onChange={protocols => { setProviderId(provider.id); setModelDraft(current => ({ ...(providerId === provider.id ? current : emptyModel()), protocols })); }} /><ModelSettingsFields value={providerId === provider.id ? modelDraft : emptyModel()} onChange={updater => { setProviderId(provider.id); setModelDraft(current => typeof updater === "function" ? updater(providerId === provider.id ? current : emptyModel()) : updater); }} /><p className="settings-help">模型规格用于所有应用的一键配置；请填写服务商公布的实际限制。</p></details></div>}
                 </section>; })}
                 {!localProviders.length && <div className="empty"><Server size={28} /><h3>还没有模型服务商</h3><p>添加自己的 API 地址和密钥，即可管理模型并配置到客户端。</p><button className="button primary" onClick={() => { setError(''); setModal({ type: 'provider-editor' }); }}><Plus size={15} />添加第一个服务商</button></div>}
               </div>
@@ -1107,14 +1129,14 @@ export default function DesktopApp() {
                       <td className="align-right">
                         <button
                           className="button restore-button"
-                          disabled={!!busy || h.restored}
+                          disabled={!!busy}
                           onClick={() => {
                             setError("");
                             setModal({ type: "restore", entry: h });
                           }}
                         >
                           <RotateCcw size={14} />
-                          恢复备份
+                          {h.restored ? "查看备份" : "恢复备份"}
                         </button>
                       </td>
                     </tr>
@@ -1250,7 +1272,7 @@ export default function DesktopApp() {
               "modal " +
               (modal.type === "configure"
                 ? "config-modal configure-workflow"
-                : modal.type === 'provider-editor' ? 'provider-editor-modal' : modal.type === 'import-models' ? 'model-import-modal' : modal.type === 'config-files' ? 'config-reader-modal' : "")
+                : modal.type === 'restore' ? 'restore-preview-modal' : modal.type === 'provider-editor' ? 'provider-editor-modal' : modal.type === 'import-models' ? 'model-import-modal' : modal.type === 'config-files' ? 'config-reader-modal' : "")
             }
             role="dialog"
             aria-modal="true"
@@ -1281,7 +1303,7 @@ export default function DesktopApp() {
               <div className="notice">{modal.client.management?.reason || '当前安装不支持在 One Key 中一键更新，请通过客户端内置更新或原安装渠道更新。'}</div>
               <p>打开客户端，在应用菜单或设置中检查更新；也可从官方下载并按原安装方式更新。</p>
               <div className="modal-actions">
-                <button className="button primary" disabled={!!busy} onClick={() => run('launch-update', async () => { const result = await invoke('launchAgent', modal.client.id); notify(result.message); })}>打开客户端<ExternalLink size={14} /></button>
+                <button className="button primary" disabled={!!busy} onClick={() => run('launch-update', async () => { const result = await invoke('launchAgent', modal.client.bundle ? { client: modal.client.id, target: 'desktop' } : modal.client.id); notify(result.message); })}>打开客户端<ExternalLink size={14} /></button>
                 {modal.client.management?.guide && <a className="button" href={modal.client.management.guide} target="_blank" rel="noreferrer">官方下载<ExternalLink size={14} /></a>}
               </div>
             </>}
@@ -1331,12 +1353,13 @@ export default function DesktopApp() {
                         <strong>{installation.running ? (modal.update ? '升级中…' : "安装中…") : installation.phase === "complete" ? (modal.update ? '升级完成并已校验' : "已安装并检测到客户端") : (modal.update ? '升级未完成' : "安装未完成")}</strong>
                         {installation.routes && Object.entries(installation.routes).map(([kind, routes]) => routes?.length ? (
                           <div className="route-status" key={kind}>
-                            <span>{kind === "node" ? "Node.js 下载线路" : kind === "npm" ? "npm 包线路" : kind === "repositories" ? "源码线路" : "脚本线路"}</span>
+                            <span>{kind === "node" ? "Node.js 下载线路" : kind === "npm" ? "npm 包线路" : kind === "repositories" ? "源码线路" : kind === "downloads" ? "安装包下载线路" : "脚本线路"}</span>
                             <div>{routes.map(route => <span className={`route-chip ${route.selected ? "selected" : route.available ? "available" : "unavailable"}`} key={route.name}>{route.name}{route.selected ? " · 当前" : route.available && route.latency ? ` · ${route.latency}ms` : route.available ? " · 可用" : " · 不可用"}</span>)}</div>
                           </div>
                         ) : null)}
                         <pre>{installation.logs.join("\n")}</pre>
                         {installation.error && <p className="error-message">{installation.error}</p>}
+                        {installation.error && installPlan.guide && <a className="button" href={installPlan.guide} target="_blank" rel="noreferrer">从官网手动安装<ExternalLink size={14} /></a>}
                         {installation.error?.includes('Git for Windows') && <a className="button" href="https://git-scm.com/downloads/win" target="_blank" rel="noreferrer">下载 Git for Windows<ExternalLink size={14} /></a>}
                       </div>
                     )}
@@ -1357,22 +1380,42 @@ export default function DesktopApp() {
             )}
             {modal.type === "restore" && (
               <>
-                <h2>{modal.force ? "强制恢复原始配置？" : "恢复原始配置？"}</h2>
-                <p>恢复 {catalog.find(c => c.id === modal.entry.client)?.name} 配置前的文件。{modal.force ? "将覆盖后续修改，恢复前会自动备份当前文件及相关凭据。原先不存在的配置文件将被删除。" : "发现后续修改时会停止恢复，也可以选择强制恢复或手动修改。"}</p>
-                {modal.force && <div className="notice warning">请确认当前修改可以被覆盖。原始备份缺失时仍会停止恢复。</div>}
+                <div className="restore-preview-heading">
+                  <h2>{modal.entry.restored ? "查看备份" : modal.force ? "强制恢复配置" : "恢复配置"}</h2>
+                  <span>{catalog.find(c => c.id === modal.entry.client)?.name} · {time(modal.entry.time)} · {modal.entry.files.length} 个文件</span>
+                  <small title="预览已脱敏并格式化；恢复使用配置前的完整原始文件，包含注释与密钥。">预览已脱敏</small>
+                  {modal.entry.credential && <small title="恢复时会一并还原系统凭据，凭据内容不展示。">含系统凭据</small>}
+                </div>
+                {!restorePreview && !restorePreviewError && <p role="status">正在读取备份…</p>}
+                {restorePreviewError && <div className="notice warning" role="alert">{restorePreviewError}</div>}
+                {restorePreview && !modal.entry.restored && (modal.force || restorePreview.changed) && <div className="notice warning" role="status">{modal.force ? '将覆盖当前修改；恢复前会自动备份当前文件及凭据。' : '配置已有后续修改，需强制恢复或手动修改。'}</div>}
+                {restorePreview?.credentialError && <div className="notice warning" role="alert">{restorePreview.credentialError}</div>}
+                {restorePreview && <div className="restore-preview">
+                  {restorePreview.files.map(file => <section className="restore-preview-file" key={file.index}>
+                    <div className="restore-file-heading">
+                      <code>{file.path}</code>
+                      <span>{modal.entry.restored ? (file.backupPath ? "原文件备份" : "配置前不存在") : file.action}{!modal.entry.restored && file.changed ? ' · 已修改' : ''}</span>
+                    </div>
+                    {(file.error || file.missingBackup) && <div className="notice warning">{file.error || '原始备份文件缺失，无法恢复。'}</div>}
+                    <div className="restore-content-columns">
+                      <div><h3>当前内容</h3><pre>{file.currentContent ?? '文件不存在'}</pre></div>
+                      <div><h3>{modal.entry.restored ? '备份内容（配置前）' : '恢复后内容（配置前）'}</h3><pre>{file.backupContent ?? (file.missingBackup ? '备份缺失' : '配置前不存在此文件，恢复后文件将不存在')}</pre></div>
+                    </div>
+                  </section>)}
+                </div>}
                 <div className="modal-footer restore-actions">
                   <button className="button" disabled={!!busy} onClick={modal.force ? () => { setError(""); setModal({ ...modal, force: false }); } : close}>{modal.force ? "返回" : "取消"}</button>
-                  {!modal.force && <>
+                  {!modal.force && !modal.entry.restored && <>
                     <button className="button" disabled={!!busy} onClick={() => run("restore-files", async () => {
                       const files = await invoke("restoreFiles", modal.entry.id);
                       setModal({ type: "manual-restore", entry: modal.entry, files });
                     })}><Pencil size={14} />手动修改</button>
                     <button className="button danger" disabled={!!busy} onClick={() => { setError(""); setModal({ ...modal, force: true }); }}>强制恢复</button>
                   </>}
-                  <button className={"button " + (modal.force ? "danger" : "primary")} disabled={!!busy} onClick={() => restore(modal.entry, modal.force === true)}>
+                  {!modal.entry.restored && <button className={"button " + (modal.force ? "danger" : "primary")} disabled={!!busy || !restorePreview || restorePreview.blocked || (!modal.force && restorePreview.changed)} onClick={() => restore(modal.entry, modal.force === true)}>
                     {busy === "restore" ? <LoaderCircle size={14} className="spin" /> : <RotateCcw size={14} />}
                     {busy === "restore" ? "正在恢复…" : modal.force ? "确认强制恢复" : "确认恢复"}
-                  </button>
+                  </button>}
                 </div>
               </>
             )}

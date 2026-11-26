@@ -10,7 +10,19 @@ export function selectAvailableModel(models, preferred = '') {
   return (visible.find(item => item.isDefault) || visible[0])?.id || '';
 }
 
+export function compatibleModelProtocols(provider, model, allowed) {
+  const supported = provider?.protocols || (provider?.protocol ? [provider.protocol] : []);
+  return (model?.protocols || supported).filter(protocol => supported.includes(protocol) && allowed.includes(protocol));
+}
+
 export function configModelPresentation(config, client) {
+  if (client === 'vscode' || client === 'zcode') {
+    const models = config?.models || [];
+    const count = config?.count || models.length;
+    if (count > 1) return { label: '本机模型配置', text: `已配置 ${count} 个模型`, title: models.join('、') };
+    const model = models[0] || config?.model;
+    if (count === 1 && model) return { label: '已配置模型', text: model, title: model };
+  }
   if (!config?.model) {
     const count = config?.count || config?.models?.length || 0;
     const reason = config?.selectionStatus === 'unreadable' ? '选择记录暂无法读取' : config?.selectionStatus === 'session-scoped' ? '模型按工作区或会话分别保存' : config?.selectionStatus === 'multiple-agents' ? '各 Agent 选择不同' : client === 'vscode' ? '未读取到聊天面板选择' : client === 'claude-desktop' ? '选择由客户端会话管理' : '未读取到默认项';

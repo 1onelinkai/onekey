@@ -32,7 +32,7 @@ export default function ModelImportDialog({ provider, onClose, onConfirm, busy }
         const merged = new Map(current.map(model => [model.id, model]));
         result.data.forEach(model => {
           const previous = merged.get(model.id);
-          merged.set(model.id, { ...model, protocols: [...new Set([...(previous?.protocols || []), ...(model.protocols || [protocol])])] });
+          merged.set(model.id, { ...previous, ...model, protocols: [...new Set([...(previous?.protocols || []), ...(model.protocols || [protocol])])] });
         });
         return [...merged.values()];
       });
@@ -40,7 +40,7 @@ export default function ModelImportDialog({ provider, onClose, onConfirm, busy }
     return () => { active = false; };
   }, [provider.id, protocol, reload]);
   const existing = useMemo(() => new Set(provider.models.map(model => model.id)), [provider.models]);
-  const models = useMemo(() => [...new Map([...remote, ...provider.models].map(model => [model.id, model])).values()], [remote, provider.models]);
+  const models = useMemo(() => { const merged = new Map(remote.map(model => [model.id, model])); for (const model of provider.models) merged.set(model.id, { ...merged.get(model.id), ...model }); return [...merged.values()]; }, [remote, provider.models]);
   const categories = ['全部', ...new Set(models.map(category)), '已选择'];
   const visible = models.filter(model => (filter === '全部' || (filter === '已选择' ? selected.has(model.id) : category(model) === filter)) && (model.id + ' ' + model.name).toLowerCase().includes(query.toLowerCase()));
   const added = [...selected].filter(id => !existing.has(id)).length;
@@ -58,6 +58,6 @@ export default function ModelImportDialog({ provider, onClose, onConfirm, busy }
     <div className="model-import-list" aria-busy={loading}>
       {loading ? <div className="model-loading"><LoaderCircle size={20} className="spin" />正在拉取可用模型…</div> : error ? <div className="notice error-message" role="alert">{error}</div> : visible.length ? visible.map(model => <label className={'model-import-row' + (selected.has(model.id) ? ' selected' : '')} key={model.id}><input type="checkbox" checked={selected.has(model.id)} disabled={busy} onChange={() => toggle(model.id)} /><span><strong>{model.name || model.id}</strong><small>{model.id}</small></span><em>{category(model)}</em>{existing.has(model.id) && <small>已加入</small>}</label>) : <div className="model-loading">没有匹配的模型</div>}
     </div>
-    <div className="modal-footer model-import-footer"><span>新增 {added} 个 · 移除 {removed} 个</span><button className="button" disabled={busy} onClick={onClose}>取消</button><button className="button primary" disabled={busy || loading || !!error} onClick={() => onConfirm(models.filter(model => selected.has(model.id)).map(model => ({ id: model.id, name: model.name || model.id, protocols: model.protocols || [protocol] })))}>{busy && <LoaderCircle size={14} className="spin" />}确认选择</button></div>
+    <div className="modal-footer model-import-footer"><span>新增 {added} 个 · 移除 {removed} 个</span><button className="button" disabled={busy} onClick={onClose}>取消</button><button className="button primary" disabled={busy || loading || !!error} onClick={() => onConfirm(models.filter(model => selected.has(model.id)).map(model => ({ ...model, id: model.id, name: model.name || model.id, protocols: model.protocols || [protocol] })))}>{busy && <LoaderCircle size={14} className="spin" />}确认选择</button></div>
   </>;
 }

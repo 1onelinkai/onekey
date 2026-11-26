@@ -7,7 +7,7 @@ const { promisify } = require('node:util');
 const desktopClients = new Set(['claude-desktop', 'deepseek-harness-desktop', 'vscode', 'zed', 'zcode', 'workbuddy']);
 function launchChoices(item) {
   return [
-    ...(item.bundle ? [{ kind: 'desktop', label: '客户端' }] : []),
+    ...((item.bundle || (item.executable && desktopClients.has(item.id))) ? [{ kind: 'desktop', label: '客户端' }] : []),
     ...(item.executable && !desktopClients.has(item.id) ? [{ kind: 'cli', label: 'CLI · 系统终端' }] : []),
   ];
 }

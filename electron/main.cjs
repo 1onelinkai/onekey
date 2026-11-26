@@ -94,7 +94,7 @@ function openExternal(url) {
     const parsed = new URL(url);
     if (
       parsed.protocol === "https:" &&
-      ["www.onelinkai.cloud", "onelinkai.cloud", "zed.dev", "code.visualstudio.com", "zcode.z.ai", "www.workbuddy.cn", "www.deepseek.com", "git-scm.com", "github.com", "claude.ai", "claude.com"].includes(parsed.hostname)
+      ["dev.wanlian.cloud", "zed.dev", "code.visualstudio.com", "zcode.z.ai", "www.workbuddy.cn", "www.deepseek.com", "git-scm.com", "github.com", "claude.ai", "claude.com"].includes(parsed.hostname)
     ) {
       shell.openExternal(parsed.href).catch(console.error);
     }
@@ -271,12 +271,14 @@ function createWindow() {
           await wait(()=>[...document.querySelectorAll('h2')].some(h=>h.textContent==='配置文件已写入并回读校验'));
           await click('完成');await wait(()=>document.querySelector('.restore-button'));
           await click('恢复备份');await wait(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='确认恢复'));
+          await wait(()=>document.querySelector('.restore-content-columns pre'));
+          if (!document.querySelector('.restore-preview').textContent.includes('恢复后内容')) throw new Error('Restore must show target contents before confirmation');
           await click('手动修改'); await wait(()=>document.querySelector('.manual-restore-files code'));
           if (![...document.querySelectorAll('.restore-file-actions button')].some(b=>b.textContent==='打开当前文件位置')) throw new Error('Manual restore must expose current file locations');
           await click('返回'); await click('强制恢复');
           if (!document.querySelector('.modal').innerText.includes('自动备份当前文件')) throw new Error('Forced restore must explain safety backups');
           if (![...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='确认强制恢复')) throw new Error('Forced restore must require confirmation');
-          await click('返回'); await click('确认恢复');
+          await click('返回'); await wait(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='确认恢复' && !b.disabled)); await click('确认恢复');
           await wait(()=>document.querySelector('.data-table .pill')?.textContent==='已恢复');
           await click('请求记录');await wait(()=>document.querySelector('.request-empty'));
           await wait(()=>document.querySelector('button[aria-label="全部用户"]'));
@@ -664,6 +666,19 @@ function createWindow() {
         await mainWindow.webContents.executeJavaScript(`document.querySelector('button[aria-label="全部模型"]').click()`);
         await new Promise(resolve => setTimeout(resolve, 200));
         await fs.writeFile(path.join(__dirname, '../artifacts/request-search.png'), (await mainWindow.webContents.capturePage()).toPNG());
+        await mainWindow.webContents.executeJavaScript(`(async () => {
+          [...document.querySelectorAll('button')].find(b => b.textContent.trim() === '配置记录').click();
+          for (let i = 0; i < 100 && !document.querySelector('.restore-button'); i++) await new Promise(r => setTimeout(r, 50));
+          const view = [...document.querySelectorAll('.restore-button')].find(b => b.textContent.trim() === '查看备份');
+          if (!view) throw new Error('Restored backups must remain viewable');
+          view.click();
+          for (let i = 0; i < 100 && !document.querySelector('.restore-content-columns pre'); i++) await new Promise(r => setTimeout(r, 50));
+          if (!document.querySelector('.restore-preview')?.textContent.includes('备份内容（配置前）')) throw new Error('Restored backup preview did not load');
+          const rect = document.querySelector('.restore-preview-modal').getBoundingClientRect();
+          if (rect.left < 0 || rect.right > innerWidth || rect.bottom > innerHeight) throw new Error('Restore preview exceeds viewport');
+        })()`);
+        await new Promise(resolve => setTimeout(resolve, 200));
+        await fs.writeFile(path.join(__dirname, '../artifacts/restore-preview.png'), (await mainWindow.webContents.capturePage()).toPNG());
         clearTimeout(timer);
         await fs.rm(testRoot, { recursive: true, force: true });
         modelServer?.close();
@@ -808,7 +823,7 @@ app.whenReady().then(async () => {
   }) : createLivePlatform({ sessionStore: require('./session-store.cjs').createSessionStore(path.join(app.getPath('userData'), 'platform')) });
   const localProviders = flowTest ? createLocalProviderStore()
     : createPersistentLocalProviderStore(path.join(app.getPath('userData'), 'local-providers'));
-  const platformLogin = createPlatformLogin({ BrowserWindow, session, platform: keyStore });
+  const platformLogin = createPlatformLogin({ BrowserWindow, session, platform: keyStore, fetcher: (url, options) => net.fetch(url, options) });
   const demoStatus = { authenticated: true, demo: true, user: { nickname: 'Demo 工作空间' } };
   const { createProxyBridge } = require('./install-network.cjs');
   const installer = createInstaller({ detect: () => agents.detect(),
@@ -816,6 +831,7 @@ app.whenReady().then(async () => {
     resolveEnvironment: async () => createProxyBridge(await session.defaultSession.resolveProxy('https://github.com')),
   });
   const uninstaller = createUninstaller({ detect: () => agents.detect(), trashItem: value => shell.trashItem(value),
+    openExternal: value => shell.openExternal(value),
     execute: require('node:util').promisify(require('node:child_process').execFile) });
   const updates = require('./agent-updates.cjs').createAgentUpdates({ detect: () => agents.detect(), installer,
     uninstallPlan: (client, item) => item ? uninstaller.describe(item) : uninstaller.plan(client), fetcher: (url, options) => {
@@ -827,8 +843,8 @@ app.whenReady().then(async () => {
       const provider = await localProviders.getCredential(input.providerId);
       const savedModel = provider.models.find(model => model.id === input.model && model.enabled);
       if (!savedModel) throw new Error('请选择此服务商已启用的模型');
-      const modelSettings = input.modelSettings === undefined ? savedModel : { name: savedModel.name, ...input.modelSettings };
-      return { client: input.client, model: input.model, protocol: require('./provider-protocols.cjs').resolveModelProtocol(provider, savedModel, input.protocol), apiKey: provider.apiKey, baseURL: provider.baseURL, modelSettings, dshProfile: input.dshProfile };
+      const modelSettings = { ...savedModel, ...input.modelSettings };
+      return { providerId: provider.id, providerName: provider.name, client: input.client, model: input.model, protocol: require('./provider-protocols.cjs').resolveModelProtocol(provider, savedModel, input.protocol), apiKey: provider.apiKey, baseURL: provider.baseURL, modelSettings, dshProfile: input.dshProfile };
     }
     const key = await keyStore.get(input?.keyId);
     return {
@@ -865,6 +881,7 @@ app.whenReady().then(async () => {
     preview: async (input) => agents.preview(await withKey(input)),
     apply: (token) => agents.apply(token),
     restore: input => typeof input === 'string' ? agents.restore(input) : agents.restore(input?.id, { force: input?.force === true }),
+    'restore-preview': id => agents.restorePreview(id),
     'restore-files': id => agents.restoreFiles(id),
     'reveal-restore-file': async input => {
       const files = await agents.restoreFiles(input?.id);

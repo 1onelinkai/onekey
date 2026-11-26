@@ -19,8 +19,12 @@
 | Hermes 标准源码安装 | 路径、launcher、Git 来源与官方仓库匹配 | 源码与程序环境移废纸篓，移除入口 |
 | macOS 应用包 | 已检测 `.app` 处于 `/Applications` 或 `~/Applications` | 调用系统 `shell.trashItem` |
 | Homebrew 命令 | 真实路径归属 Cellar 且有 receipt | 用同一前缀下的 `brew uninstall <formula>` |
-| 外部 npm（非 Windows） | manifest 包名、bin、真实文件与 npm prefix 一致 | 用原 Node/npm 和原 prefix 执行 uninstall |
+| 外部 npm（非 Windows） | manifest 包名、bin、真实文件与 npm prefix 一致 | 优先原 Node/npm，缺失时选择已验证的可用 Node/npm，始终指定原 prefix 执行 uninstall |
 | 其他或归属无法确认 | 缺少可靠证据 | 提示使用原工具，不直接递归删除 |
+
+Pi 外部 npm 安装同时识别 `@earendil-works/pi-coding-agent` 和旧包名 `@mariozechner/pi-coding-agent`；实际卸载使用已核实的包名，不按当前安装器的包名猜测。CLI 入口经过额外软链接时，可由实际程序路径找回全局 npm prefix。客户端与 Node/npm 分开安装的情况适用于全部 8 个 npm 客户端。Homebrew 的 Node 目录中安装的 npm 客户端不会被当作 Node formula 卸载。
+
+pnpm、Bun、未核实的源码/独立程序安装尚无统一自动卸载能力。macOS 自定义目录中的应用包也不在自动移入废纸篓的范围内；Windows 未确认 npm 归属时打开系统应用管理，不能据此保证系统列表中一定有 CLI 的卸载项。
 
 某些 npm / brew 安装可卸载，却不能由工作台一键升级；两套归属判断和操作条件不同，界面不应把两者混为同一能力。
 

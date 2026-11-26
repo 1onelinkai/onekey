@@ -4,7 +4,8 @@ const os = require('node:os');
 
 const { runAuthorized } = require('./uninstall-authorization.cjs');
 const { packages, commandNames } = require('./installer.cjs');
-function createUninstaller({ detect, execute, trashItem, home = os.homedir(), platform = process.platform }) {
+const packageCandidates = client => [...new Set([packages[client], ...(client === 'pi' ? ['@mariozechner/pi-coding-agent'] : [])].filter(Boolean))];
+function createUninstaller({ detect, execute, trashItem, openExternal, home = os.homedir(), platform = process.platform, env = process.env }) {
   const root = path.join(home, '.onelinkai/managed');
   const bin = path.join(root, 'bin');
   const quote = value => "'" + value.replace(/'/g, "'\\''") + "'";
@@ -12,8 +13,33 @@ function createUninstaller({ detect, execute, trashItem, home = os.homedir(), pl
     try { for (const file of paths) await fs.access(file, fs.constants.W_OK); return true; }
     catch { return false; }
   }
-  async function windowsNpmTarget(item) {
-    const packageName = packages[item.id];
+  async function npmRuntime(prefix) {
+    const dirs = [path.join(prefix, 'bin'), ...(env.PATH || '').split(path.delimiter).filter(dir => path.isAbsolute(dir)),
+      path.join(home, '.onelinkai/managed/runtime/bin'), '/opt/homebrew/bin', '/usr/local/bin'];
+    try {
+      for (const version of await fs.readdir(path.join(home, '.nvm/versions/node')))
+        dirs.push(path.join(home, '.nvm/versions/node', version, 'bin'));
+    } catch { /* nvm is optional. */ }
+    for (const dir of new Set(dirs)) {
+      const node = path.join(dir, 'node');
+      try { await fs.access(node, fs.constants.X_OK); } catch { continue; }
+      const candidates = [path.resolve(dir, '../lib/node_modules/npm/bin/npm-cli.js')];
+      try { candidates.push(await fs.realpath(path.join(dir, 'npm'))); } catch { /* npm may be absent. */ }
+      for (const npm of new Set(candidates)) {
+        try {
+          await fs.access(npm);
+          // The original layout is already trusted; fallback runtimes must prove npm ownership.
+          if (dir !== path.join(prefix, 'bin')) {
+            const manifest = JSON.parse(await fs.readFile(path.resolve(path.dirname(npm), '../package.json'), 'utf8'));
+            if (manifest.name !== 'npm' || path.basename(npm) !== 'npm-cli.js') continue;
+          }
+          return { node, npm };
+        } catch { /* Try another installed runtime without changing the removal prefix. */ }
+      }
+    }
+    return null;
+  }
+  async function windowsNpmTarget(item, packageName) {
     if (!packageName || !/\.cmd$/i.test(item.executable || '')) return null;
     try {
       const prefix = path.dirname(item.executable);
@@ -55,9 +81,14 @@ function createUninstaller({ detect, execute, trashItem, home = os.homedir(), pl
     return null;
   }
   async function externalTarget(item) {
-    if (platform === 'win32') return windowsNpmTarget(item);
+    if (platform === 'win32') {
+      for (const packageName of packageCandidates(item.id)) {
+        const target = await windowsNpmTarget(item, packageName);
+        if (target) return target;
+      }
+      return null;
+    }
     if (!item.executable) return null;
-    const packageName = packages[item.id];
     try {
       const executable = await fs.realpath(item.executable);
       if (item.id === 'opencode' && item.executable === path.join(home, '.opencode/bin/opencode')) {
@@ -70,7 +101,7 @@ function createUninstaller({ detect, execute, trashItem, home = os.homedir(), pl
       }
       // A Homebrew receipt establishes ownership; never remove Cellar files directly.
       const match = executable.match(/^(.*)\/Cellar\/([^/]+)\/([^/]+)\//);
-      if (match) {
+      if (match && !/^(?:node(?:@.*)?|npm)$/.test(match[2])) {
         const [, prefix, formula, version] = match;
         if (!/^[\w@.+-]+$/.test(formula)) return null;
         await fs.access(path.join(prefix, 'Cellar', formula, version, 'INSTALL_RECEIPT.json'));
@@ -82,8 +113,10 @@ function createUninstaller({ detect, execute, trashItem, home = os.homedir(), pl
           command: quote(brew) + ' uninstall ' + quote(formula),
           notice: '通过 Homebrew 卸载此客户端，保留用户配置和会话。' + (canWrite ? '请先退出客户端及后台服务。' : '当前目录不可写，请在终端以安装此软件的用户执行下方命令。') };
       }
-      if (packageName) { try {
-        const prefix = path.dirname(path.dirname(item.executable));
+      const prefixes = [path.dirname(path.dirname(item.executable))];
+      const globalModule = executable.lastIndexOf('/lib/node_modules/');
+      if (globalModule >= 0) prefixes.push(executable.slice(0, globalModule));
+      for (const prefix of new Set(prefixes)) for (const packageName of packageCandidates(item.id)) { try {
         const module = path.join(prefix, 'lib/node_modules', packageName);
         const manifest = JSON.parse(await fs.readFile(path.join(module, 'package.json'), 'utf8'));
         const name = path.basename(item.executable);
@@ -91,17 +124,16 @@ function createUninstaller({ detect, execute, trashItem, home = os.homedir(), pl
         if (manifest.name === packageName && typeof entry === 'string' &&
             await fs.realpath(path.resolve(module, entry)) === executable &&
             executable.startsWith(await fs.realpath(module) + path.sep)) {
-          const node = path.join(prefix, 'bin/node');
-          const npm = path.join(prefix, 'lib/node_modules/npm/bin/npm-cli.js');
-          await fs.access(node, fs.constants.X_OK);
-          await fs.access(npm);
+          const runtime = await npmRuntime(prefix);
+          if (!runtime) continue;
+          const { node, npm } = runtime;
           const args = [npm, 'uninstall', '--global', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', packageName];
           const canWrite = await writable([path.dirname(module), module, path.dirname(item.executable)]);
           const command = [node, ...args].map(quote).join(' ');
           return { supported: canWrite || platform === 'darwin', requiresAuthorization: !canWrite && platform === 'darwin', client: item.id, kind: 'external-npm', target: item.executable,
             executable, manager: node, args, source: 'npm · ' + packageName,
             command: (canWrite ? '' : 'sudo ') + command,
-            notice: '通过原安装目录的 npm 卸载 ' + packageName + '，保留配置、会话和共享 Node.js。' +
+            notice: '使用已验证的 Node/npm 从原安装目录卸载 ' + packageName + '，保留配置、会话和共享 Node.js。' +
               (canWrite ? '请先退出客户端及后台服务。' : (platform === 'darwin' ? '点击确认卸载后将弹出 macOS 系统授权窗口，授权后自动完成卸载。' : '此安装目录需要管理员权限。')) };
         }
       } catch { /* Not an npm installation; check native ownership next. */ } }
@@ -182,8 +214,20 @@ function createUninstaller({ detect, execute, trashItem, home = os.homedir(), pl
     if (!current.supported) throw new Error(current.notice);
     if (target !== current.target) throw new Error('安装位置已变化，请重新打开卸载窗口');
     if (current.kind === 'system-settings') {
-      await execute('explorer.exe', ['ms-settings:appsfeatures'], { timeout: 15000, windowsHide: true });
-      return { removed: false, remaining: true, message: '已打开 Windows 应用管理，请搜索客户端并完成卸载' };
+      try {
+        // Dispatch the settings URI through the OS, rather than treating
+        // Explorer's process exit code as the result of opening Settings.
+        if (!openExternal) throw new Error('系统链接打开接口不可用');
+        await openExternal('ms-settings:appsfeatures');
+        return { removed: false, remaining: true, message: '已请求打开 Windows 应用管理，请搜索客户端并完成卸载' };
+      } catch {
+        try {
+          await execute('control.exe', ['appwiz.cpl'], { timeout: 15000, windowsHide: true });
+          return { removed: false, remaining: true, message: '已请求打开 Windows“程序和功能”，请搜索客户端并完成卸载' };
+        } catch {
+          throw new Error('无法打开系统卸载页面。请在 Windows 设置 → 应用 → 已安装的应用中搜索客户端并卸载；若未找到，请使用原安装工具卸载。');
+        }
+      }
     }
     if (current.kind === 'external-npm' || current.kind === 'brew') {
       try {

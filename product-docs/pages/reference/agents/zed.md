@@ -39,8 +39,9 @@ settings.json 定点替换 language_models.openai_compatible.OneLinkAI 并设置
 - `maxTokens`：最大输出 Token。
 - `supportsImages`：图片输入。
 - `supportsTools`：工具调用。
+- `supportsParallelToolCalls`：并行工具调用。
 
-支持模型规格、图片输入与工具调用。仅写入模型定义，API Key 请在 Zed 中手动填写。
+支持模型规格、图片、工具和并行工具调用。macOS 自动写入并回读校验钥匙串；其他平台需在 Zed 中填写 API Key。重配保留已有工具与缓存开关。
 
 没有为本应用开放额外的通用推理档位映射。
 
@@ -68,6 +69,7 @@ settings.json 定点替换 language_models.openai_compatible.OneLinkAI 并设置
               "tools": true,
               "images": false,
               "parallel_tool_calls": true,
+              "prompt_cache_key": false,
               "chat_completions": true
             }
           }
@@ -116,6 +118,7 @@ settings.json 定点替换 language_models.openai_compatible.OneLinkAI 并设置
               "tools": true,
               "images": true,
               "parallel_tool_calls": true,
+              "prompt_cache_key": false,
               "chat_completions": true
             }
           }
@@ -136,7 +139,7 @@ settings.json 定点替换 language_models.openai_compatible.OneLinkAI 并设置
 
 仅 Chat Completions。写文件成功仍标记 requiresManualCredential=true，必须在 Zed 内补 Key。代码内保留旧可注入凭据分支供测试 / 兼容使用，但不是当前 Electron 生产接线行为。
 
-**当前写入提示：** 模型定义已写入，请在 Zed 的模型设置中为 OneLinkAI 手动填写 API Key。本应用不访问系统钥匙串。
+**当前写入提示：** 模型定义已写入，请在 Zed 的 Settings → AI → LLM Providers → OneLinkAI 手动填写 API Key。当前平台尚不支持自动写入 Zed 凭据。
 
 ## 失败、回滚与恢复
 

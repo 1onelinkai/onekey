@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld("onelinkDesktop", {
   preview: (input) => ipcRenderer.invoke("onelink:preview", input),
   apply: (token) => ipcRenderer.invoke("onelink:apply", token),
   restore: (id) => ipcRenderer.invoke("onelink:restore", id),
+  restorePreview: id => ipcRenderer.invoke("onelink:restore-preview", id),
   restoreFiles: id => ipcRenderer.invoke("onelink:restore-files", id),
   revealRestoreFile: input => ipcRenderer.invoke("onelink:reveal-restore-file", input),
   history: () => ipcRenderer.invoke("onelink:history"),

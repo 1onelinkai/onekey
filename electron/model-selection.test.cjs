@@ -110,5 +110,5 @@ test('UI labels separate defaults, recent usage, and unavailable choices', async
   assert.equal(present({ model: 'm', selectionSource: 'single-available' }).label, '已配置模型');
   const missing = present({ models: ['a', 'b'], count: 2, selectionStatus: 'multiple-agents' }, 'zcode');
   assert.equal(missing.text, '已配置 2 个模型');
-  assert.match(missing.title, /各 Agent 选择不同/);
+  assert.equal(missing.title, 'a、b');
 });

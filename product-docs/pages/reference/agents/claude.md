@@ -61,6 +61,7 @@ settings.json 的 env.ANTHROPIC_AUTH_TOKEN 与 env.ANTHROPIC_API_KEY 都写入�
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "example-model",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "example-model",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "example-model",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "example-model",
     "CLAUDE_CODE_SUBAGENT_MODEL": "example-model"
   },
   "model": "example-model"
@@ -91,6 +92,7 @@ settings.json 的 env.ANTHROPIC_AUTH_TOKEN 与 env.ANTHROPIC_API_KEY 都写入�
     "ANTHROPIC_DEFAULT_OPUS_MODEL": "example-model",
     "ANTHROPIC_DEFAULT_SONNET_MODEL": "example-model",
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "example-model",
+    "ANTHROPIC_DEFAULT_FABLE_MODEL": "example-model",
     "CLAUDE_CODE_SUBAGENT_MODEL": "helper-model",
     "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "8192"
   },

@@ -1,5 +1,5 @@
 const { fetchModelCatalog, searchModelCatalog } = require('./model-catalog.cjs');
-const API = 'https://api.onelinkai.cloud';
+const { API, CLIENT_NAME } = require('./platform-auth.cjs');
 const requestFields = require('../src/request-fields.json');
 const { keyMetadata } = require('./key-metadata.cjs');
 function logFields(record) {
@@ -51,7 +51,7 @@ function createLivePlatform({ fetcher = fetch, sessionStore } = {}) {
     refreshTask = (async () => {
       if (!auth?.refreshToken) throw new Error('登录已过期，请重新登录');
       try {
-        const data = await call('/sso/client/refreshToken', { anonymous: true, retry: false, body: { clientType: 'router', refreshToken: auth.refreshToken } });
+        const data = await call('/sso/client/refreshToken', { anonymous: true, retry: false, body: { clientType: auth.clientType || 'router', refreshToken: auth.refreshToken } });
         if (!data?.access_token || current !== generation) throw new Error('登录状态已变更，请重新登录');
         await save({ ...auth, accessToken: data.access_token, refreshToken: data.refresh_token || auth.refreshToken });
       } catch (error) {
@@ -63,12 +63,14 @@ function createLivePlatform({ fetcher = fetch, sessionStore } = {}) {
   }
   async function acceptSession(candidate) {
     if (!candidate || typeof candidate.accessToken !== 'string' || candidate.accessToken.length > 16384) throw new Error('登录凭据无效');
-    const data = await call('/sso/client/getUserInfo', { anonymous: true, body: { token: candidate.accessToken, clientType: 'router' } });
+    const clientType = candidate.clientType || 'router';
+    if (!['router', CLIENT_NAME].includes(clientType)) throw new Error('登录客户端标识无效');
+    const data = await call('/sso/client/getUserInfo', { anonymous: true, body: { token: candidate.accessToken, clientType } });
     if (data?.active === false || !data?.userDetails?.userId) throw new Error('登录未完成或账号不可用');
     generation++;
     keys.clear();
     organizations = [];
-    await save({ accessToken: candidate.accessToken, refreshToken: candidate.refreshToken || '', user: data.userDetails });
+    await save({ accessToken: candidate.accessToken, refreshToken: candidate.refreshToken || '', clientType, user: data.userDetails });
     return status();
   }
   async function status() {

@@ -27,7 +27,10 @@
     "docs:generate": "node scripts/generate-product-docs.mjs && node scripts/update-doc-capabilities.mjs",
     "docs:check": "node scripts/generate-product-docs.mjs --check && node scripts/update-doc-capabilities.mjs --check && node scripts/check-product-docs.mjs",
     "desktop:prepare-update": "node scripts/prepare-software-update.mjs",
-    "desktop:verify-mac-update": "electron scripts/verify-mac-update.cjs"
+    "desktop:verify-mac-update": "electron scripts/verify-mac-update.cjs",
+    "desktop:test-image-configuration": "npm run build && node scripts/test-image-configuration.mjs",
+    "desktop:test-model-configuration": "npm run build && node scripts/test-image-configuration.mjs",
+    "desktop:test-native-model-configs": "node scripts/verify-native-model-configs.mjs"
   },
   "dependencies": {
     "@iarna/toml": "^2.2.5",
@@ -98,7 +101,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://www.onelinkai.cloud/api/desktop-updates/stable",
+        "url": "https://api-dev.wanlian.cloud/api/desktop-updates/stable",
         "useMultipleRangeRequest": false
       }
     ],

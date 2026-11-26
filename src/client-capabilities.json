@@ -10,10 +10,14 @@
     "reasoningEffort"
   ],
   "codex": [
+    "name",
     "contextWindow",
     "reasoningEffort",
     "compactThreshold",
-    "reviewModel"
+    "reviewModel",
+    "supportsImages",
+    "reasoningLevels",
+    "supportsParallelToolCalls"
   ],
   "gemini": [
     "name",
@@ -26,7 +30,13 @@
   "opencode": [
     "name",
     "contextWindow",
-    "maxTokens"
+    "maxTokens",
+    "supportsImages",
+    "supportsReasoning",
+    "inputModalities",
+    "outputModalities",
+    "supportsTools",
+    "cost"
   ],
   "openclaw": [
     "name",
@@ -35,7 +45,8 @@
     "supportsImages",
     "supportsReasoning",
     "reasoningEffort",
-    "subagentModel"
+    "subagentModel",
+    "cost"
   ],
   "pi": [
     "name",
@@ -43,7 +54,9 @@
     "maxTokens",
     "supportsImages",
     "supportsReasoning",
-    "reasoningEffort"
+    "reasoningEffort",
+    "thinkingLevelMap",
+    "cost"
   ],
   "minimax": [
     "name",
@@ -62,7 +75,8 @@
     "contextWindow",
     "maxTokens",
     "supportsImages",
-    "supportsTools"
+    "supportsTools",
+    "supportsParallelToolCalls"
   ],
   "vscode": [
     "name",
@@ -73,10 +87,11 @@
     "supportsReasoning"
   ],
   "zcode": [
-    "name",
     "contextWindow",
     "maxTokens",
-    "supportsImages"
+    "supportsImages",
+    "supportsTools",
+    "inputModalities"
   ],
   "workbuddy": [
     "name",
@@ -84,11 +99,13 @@
     "maxTokens",
     "supportsImages",
     "supportsTools",
-    "supportsReasoning"
+    "supportsReasoning",
+    "thinkingLevelMap"
   ],
   "hermes": [
     "contextWindow",
-    "reasoningEffort"
+    "reasoningEffort",
+    "supportsImages"
   ],
   "deepseek-harness-desktop": [
     "name",

@@ -42,6 +42,7 @@ models.providers.onelinkai.apiKey。
 - `supportsReasoning`：推理能力。
 - `reasoningEffort`：推理档位。
 - `subagentModel`：子代理模型。
+- `cost`：模型价格。
 
 支持模型规格、图片与推理能力、默认推理档位及子代理模型。跨服务商子代理请填写完整 provider/model ID。
 

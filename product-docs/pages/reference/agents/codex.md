@@ -36,14 +36,18 @@ config.toml 的 model_providers.onelinkai.experimental_bearer_token。requires_o
 
 ## 本应用支持的高级参数
 
+- `name`：模型显示名称。
 - `contextWindow`：上下文窗口。
 - `reasoningEffort`：推理档位。
 - `compactThreshold`：自动压缩阈值。
 - `reviewModel`：审查模型。
+- `supportsImages`：图片输入。
+- `reasoningLevels`：可用推理档位。
+- `supportsParallelToolCalls`：并行工具调用。
 
-支持上下文、推理档位、自动压缩阈值和审查模型。输出上限由模型目录管理，顶层配置没有统一覆盖字段。
+支持上下文、默认与可用推理档位、自动压缩阈值、审查模型、图片和并行工具调用。保留已有原生工具能力；仅导入 ID 完全相同的目录或缓存元数据。文件由客户端本地工具读取，模型目录仅声明文本与图片。
 
-推理档位：`none`、`minimal`、`low`、`medium`、`high`、`xhigh`。允许值来自当前客户端专用能力表，不由所有客户端的并集推断。
+推理档位：`none`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`、`ultra`。允许值来自当前客户端专用能力表，不由所有客户端的并集推断。
 
 参数数值、默认值和“留空”语义见[共用参数](/reference/parameters)。能力声明不会替你获得服务商本来不支持的能力。
 
@@ -55,6 +59,7 @@ config.toml 的 model_providers.onelinkai.experimental_bearer_token。requires_o
 
 ```toml
 model = "example-model"
+model_catalog_json = "~/.codex/onekey-model-catalog.json"
 model_provider = "onelinkai"
 
 [model_providers.onelinkai]
@@ -65,16 +70,76 @@ experimental_bearer_token = "<REDACTED>"
 requires_openai_auth = false
 ```
 
+### ~/.codex/onekey-model-catalog.json
+
+```jsonc
+{
+  "models": [
+    {
+      "shell_type": "shell_command",
+      "visibility": "list",
+      "supported_in_api": true,
+      "priority": 0,
+      "availability_nux": null,
+      "upgrade": null,
+      "base_instructions": "You are a coding assistant. Help the user complete their software development tasks.",
+      "support_verbosity": false,
+      "default_verbosity": null,
+      "apply_patch_tool_type": null,
+      "supports_reasoning_summaries": true,
+      "default_reasoning_summary": "none",
+      "supports_reasoning_summary_parameter": false,
+      "supports_parallel_tool_calls": false,
+      "truncation_policy": {
+        "mode": "bytes",
+        "limit": 10000
+      },
+      "context_window": 262144,
+      "max_context_window": 262144,
+      "effective_context_window_percent": 95,
+      "experimental_supported_tools": [],
+      "slug": "example-model",
+      "display_name": "example-model",
+      "description": "One Key · example-model",
+      "default_reasoning_level": "high",
+      "supported_reasoning_levels": [
+        {
+          "effort": "none",
+          "description": "none"
+        },
+        {
+          "effort": "high",
+          "description": "high"
+        }
+      ],
+      "input_modalities": [
+        "text",
+        "image"
+      ]
+    }
+  ],
+  "onekey": {
+    "catalogVersion": 2,
+    "nativeMetadataVersion": {
+      "example-model": 2
+    },
+    "imageSupport": {}
+  }
+}
+```
+
 ## 填写高级参数后的生成结果
 
 以下单独展示支持字段全部填写后的结果，不表示每个用户都应该启用所有能力。
 
 ```json
 {
+  "name": "示例显示名称",
   "contextWindow": 128000,
   "reasoningEffort": "high",
   "compactThreshold": 96000,
-  "reviewModel": "review-model"
+  "reviewModel": "review-model",
+  "supportsImages": true
 }
 ```
 
@@ -82,6 +147,7 @@ requires_openai_auth = false
 
 ```toml
 model = "example-model"
+model_catalog_json = "~/.codex/onekey-model-catalog.json"
 model_context_window = 128_000
 model_auto_compact_token_limit = 96_000
 model_reasoning_effort = "high"
@@ -96,11 +162,71 @@ experimental_bearer_token = "<REDACTED>"
 requires_openai_auth = false
 ```
 
+### ~/.codex/onekey-model-catalog.json
+
+```jsonc
+{
+  "models": [
+    {
+      "shell_type": "shell_command",
+      "visibility": "list",
+      "supported_in_api": true,
+      "priority": 0,
+      "availability_nux": null,
+      "upgrade": null,
+      "base_instructions": "You are a coding assistant. Help the user complete their software development tasks.",
+      "support_verbosity": false,
+      "default_verbosity": null,
+      "apply_patch_tool_type": null,
+      "supports_reasoning_summaries": true,
+      "default_reasoning_summary": "none",
+      "supports_reasoning_summary_parameter": false,
+      "supports_parallel_tool_calls": false,
+      "truncation_policy": {
+        "mode": "bytes",
+        "limit": 10000
+      },
+      "context_window": 128000,
+      "max_context_window": 128000,
+      "effective_context_window_percent": 95,
+      "experimental_supported_tools": [],
+      "slug": "example-model",
+      "display_name": "示例显示名称",
+      "description": "One Key · example-model",
+      "default_reasoning_level": "high",
+      "supported_reasoning_levels": [
+        {
+          "effort": "none",
+          "description": "none"
+        },
+        {
+          "effort": "high",
+          "description": "high"
+        }
+      ],
+      "input_modalities": [
+        "text",
+        "image"
+      ]
+    }
+  ],
+  "onekey": {
+    "catalogVersion": 2,
+    "nativeMetadataVersion": {
+      "example-model": 2
+    },
+    "imageSupport": {
+      "example-model": true
+    }
+  }
+}
+```
+
 ## 生效与使用注意
 
 重启 Codex 或新开会话。该卡片既可能检测到 CLI，也可能检测到桌面内附 CLI；当前不是单独管理所有 Codex 产品实例。maxTokens 不写顶层统一字段。现有 compact 阈值若与新窗口冲突，会要求一起调整。
 
-**当前写入提示：** 配置后请重启客户端或开启新会话；已运行会话可能继续使用旧配置。
+**当前写入提示：** 已写入 Codex 默认模型与 One Key 模型目录。客户端需完全退出后重新打开，并在新对话中选择配置的模型；已有对话保留原模型，点击运行不会强制切换已有对话。其他配置工具可能覆盖这些设置。
 
 ## 失败、回滚与恢复
 

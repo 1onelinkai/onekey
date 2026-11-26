@@ -8,7 +8,7 @@ function createPlatformService({ modelEndpoint } = {}) {
       org,
       name: index ? "团队开发" : "日常开发",
       secret: `sk-demo-platform-${index}-development`,
-      baseURL: modelEndpoint || "https://api.onelinkai.cloud",
+      baseURL: modelEndpoint || "https://api-dev.wanlian.cloud",
       createdAt: "2026-10-18T08:00:00Z",
     },
     {
@@ -16,7 +16,7 @@ function createPlatformService({ modelEndpoint } = {}) {
       org,
       name: index ? "团队生产" : "项目专用",
       secret: `sk-demo-platform-${index}-production`,
-      baseURL: modelEndpoint || "https://api.onelinkai.cloud",
+      baseURL: modelEndpoint || "https://api-dev.wanlian.cloud",
       createdAt: "2026-10-19T08:00:00Z",
     },
   ]);

@@ -41,6 +41,7 @@ function configSummary(snapshot) {
       const data = values('opencode.jsonc')[0]?.value || first('opencode.json');
       model = add(stripProvider(data.model || data.agent?.[data.default_agent || 'build']?.model));
       collectProviders(data.provider);
+      collectProviders(data.providers);
       if (!model) { model = add(first('model.json').recent?.[0]?.modelID); selectionSource = 'last-used'; }
       break;
     }
@@ -52,8 +53,11 @@ function configSummary(snapshot) {
     case 'pi': model = add(first('settings.json').defaultModel); collectProviders(first('models.json').providers); break;
     case 'minimax': model = add(stripProvider(first('config.yaml').defaultModel)); collectProviders(first('config.yaml').custom_provider); break;
     case 'hermes': {
-      const value = first('config.yaml').model;
-      model = add(typeof value === 'string' ? value : value?.default); break;
+      const data = first('config.yaml'), value = data.model;
+      model = add(typeof value === 'string' ? value : value?.default);
+      collectProviders(data.providers);
+      if (Array.isArray(data.custom_providers)) data.custom_providers.forEach(provider => Object.keys(provider?.models || {}).forEach(add));
+      break;
     }
     case 'zed': model = add(first('settings.json').agent?.default_model?.model); break;
     case 'workbuddy': {
@@ -64,6 +68,13 @@ function configSummary(snapshot) {
       break;
     }
     case 'zcode': {
+      const current = snapshot.files.some(file => file.path.replaceAll('\\', '/').endsWith('/provider_config.json') && file.status !== 'missing');
+      if (current) {
+        const data = first('provider_config.json').config || {};
+        model = add(data.defaultModelSelection?.modelId);
+        (data.providerConfigRules?.providerRules || []).filter(p => p.enabled !== false).forEach(p => collect(p.config?.personalModelIds));
+        break;
+      }
       const data = first('config.json');
       model = add(stripProvider(data.model));
       Object.values(data.provider || {}).forEach(provider => Object.keys(provider?.models || {}).forEach(add));

@@ -586,6 +586,7 @@ test('15 个应用的高级配置实际写入、保留原文件并逐字恢复',
       else if (file.path.endsWith('onekey-model-catalog.json')) original = '{"unrelated":"keep","models":[]}\n';
       else if (file.path.endsWith('.yaml') || file.path.endsWith('.yml')) original = file.path.endsWith('cordis.patch.yml') ? '- id: unrelated\n  config: { keep: true }\n' : file.path.endsWith('.credentials.yaml') ? 'version: 1\nrefs: { OLD_KEY: keep-private }\n' : 'unrelated: keep\n';
       else if (client === 'vscode') original = '[{"vendor":"other","name":"Keep","models":[]}]\n';
+      else if (client === 'zcode') original = JSON.stringify({ schemaVersion: 1, config: { providerConfigRules: { providerRules: [{ providerId: 'keep', config: {} }] }, modelConfigRules: { providerModelRules: [], manualProviderModelRules: [] } } });
       else if (client === 'workbuddy') original = '[{"id":"other","vendor":"Other","name":"keep"}]\n';
       else original = '// existing comment\n{"unrelated":"keep"}\n';
       await fs.mkdir(path.dirname(file.path), { recursive: true }); await fs.writeFile(file.path, original); originals.set(file.path, original);
@@ -605,8 +606,8 @@ test('15 个应用的高级配置实际写入、保留原文件并逐字恢复',
     if (client === 'pi') { const m = readJSON('models.json').providers.onelinkai.models[0]; assert.equal(m.reasoning, true); assert.deepEqual(m.input, ['text', 'image']); assert.equal(readJSON('settings.json').defaultThinkingLevel, 'high'); }
     if (client === 'minimax') { const m = YAML.parse(contents.get('config.yaml')).custom_provider.onelinkai.models['test-model']; assert.deepEqual(m.limit, { context: 256000, output: 16000 }); assert.equal(m.capabilities.support_image, true); }
     if (['deepseek-harness', 'deepseek-harness-desktop'].includes(client)) { const v = YAML.parse(contents.get('cordis.patch.yml')).find(item => item.id === 'llm-pi-ai').config.providers.onelinkai.models[0]; assert.equal(v.contextWindow, 256000); assert.equal(v.maxTokens, 16000); assert.deepEqual(v.input, ['text', 'image']); }
-    if (client === 'zcode') { const m = readJSON('config.json').provider.onelinkai.models['test-model']; assert.equal(m.contextWindow, 256000); assert.equal(m.maxOutputTokens, 16000); assert.deepEqual(m.modalities.input, ['text', 'image']); }
-    if (client === 'hermes') { const v = YAML.parse(contents.get('config.yaml')); assert.equal(v.providers.onelinkai.models['test-model'].context_length, 256000); assert.equal(v.model.context_length, 256000); assert.equal(v.agent.reasoning_effort, 'high'); assert.ok(!contents.get('config.yaml').includes('max_tokens')); }
+    if (client === 'zcode') { const m = readJSON('provider_config.json').config.modelConfigRules.providerModelRules[0].config; assert.equal(m.properties.contextWindow, 256000); assert.equal(m.optionSpecs.maxOutputTokens.max, 16000); assert.equal(m.properties.inputFormat.supportsImage, true); }
+    if (client === 'hermes') { const v = YAML.parse(contents.get('config.yaml')); assert.equal(v.custom_providers.find(p => p.name === 'onelinkai').models['test-model'].context_length, 256000); assert.equal(v.model.context_length, 256000); assert.equal(v.agent.reasoning_effort, 'high'); assert.ok(!contents.get('config.yaml').includes('max_tokens')); }
     if (client === 'zed') { const m = readJSON('settings.json').language_models.openai_compatible.OneLinkAI.available_models[0]; assert.equal(m.capabilities.images, true); assert.equal(m.capabilities.tools, false); }
     if (client === 'workbuddy') { const m = readJSON('models.json').find(item => item.vendor === 'OneLinkAI'); assert.equal(m.supportsImages, true); assert.equal(m.supportsToolCall, false); assert.equal(m.supportsReasoning, true); }
     if (client === 'gemini') { const v = readJSON('settings.json'); assert.equal(v.security.auth.selectedType, 'gemini-api-key'); assert.equal(v.model.name, 'gemini-test'); assert.equal(v.modelConfigs.modelDefinitions['gemini-test'].displayName, 'Shared model'); const config = v.modelConfigs.customOverrides.at(-1).modelConfig.generateContentConfig; assert.equal(config.maxOutputTokens, 16000); assert.equal(config.thinkingConfig.thinkingBudget, 4096); assert.match(contents.get('.env'), /GOOGLE_GEMINI_BASE_URL="https:\/\/api.example.com"/); }
@@ -723,7 +724,7 @@ test('fresh installation recovers on-disk models without its configuration journ
     assert.equal(configuration.state, 'configured', client);
     assert.ok(configuration.models.includes('claude-sonnet-recovery'), client);
     assert.equal(configuration.count, 1, client);
-    if (!['workbuddy', 'vscode', 'zcode'].includes(client)) assert.equal(configuration.model, 'claude-sonnet-recovery', client);
+    if (!['workbuddy', 'vscode'].includes(client)) assert.equal(configuration.model, 'claude-sonnet-recovery', client);
     assert.equal(JSON.stringify(configuration).includes('sk-test-private-secret'), false, client);
   }
   assert.deepEqual(await fresh.history(), []);
@@ -775,9 +776,10 @@ test("detect Codex desktop by bundle id under legacy and renamed filenames", asy
     platform: "darwin", env: { PATH: bin }, applicationDirs });
   async function bundle(base, name, id) {
     const app = path.join(base, name);
-    await fs.mkdir(path.join(app, "Contents"), { recursive: true });
+    await fs.mkdir(path.join(app, "Contents/MacOS"), { recursive: true });
+    await fs.writeFile(path.join(app, 'Contents/MacOS/ChatGPT'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
     await fs.writeFile(path.join(app, "Contents/Info.plist"),
-      `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${id}</string><key>CFBundleShortVersionString</key><string>1.0.0</string></dict></plist>`);
+      `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${id}</string><key>CFBundleExecutable</key><string>ChatGPT</string><key>CFBundleShortVersionString</key><string>1.0.0</string></dict></plist>`);
     return app;
   }
   // A genuine ChatGPT app must not be offered as the Codex desktop client.
@@ -853,4 +855,391 @@ test('Hermes reads the selected installation stamp and rechecks it after upgrade
   await fs.writeFile(path.join(bin, 'hermes'), '#!/bin/sh\n# unrelated installation\n');
   assert.equal((await service.detect()).find(item => item.id === 'hermes').version, '1.2.3');
   assert.equal(hermesProbes, 1);
+});
+
+
+test('ZCode 4 配置更新密钥、地址和规格并保留其他规则及旧文件', async t => {
+  const { root, service } = await fixture(t, true);
+  const config = path.join(root, '.zcode/v2/provider_config.json');
+  const legacy = path.join(root, '.zcode/v2/config.json');
+  const apply = async value => service.apply((await service.preview(value)).token);
+  await apply({ ...input('zcode'), modelSettings: { contextWindow: 128000, maxTokens: 8192 } });
+  await fs.writeFile(legacy, '{"provider":{"other":{}}}');
+  const saved = JSON.parse(await fs.readFile(config, 'utf8'));
+  saved.config.providerConfigRules.providerRules[0].config.api.headers = { 'X-Custom': 'keep' };
+  saved.config.providerConfigRules.providerRules.push({ providerId: 'other', config: { personalModelIds: ['untouched'] } });
+  saved.config.providerOrder = ['other', 'onelinkai'];
+  saved.config.modelConfigRules.providerModelRules[0].config.properties.supportsNativeWebSearch = false;
+  await fs.writeFile(config, JSON.stringify(saved));
+  await apply({ ...input('zcode'), baseURL: 'https://second.example.com', apiKey: 'second-private-secret', modelSettings: { contextWindow: 256000, maxTokens: 16000, supportsImages: true } });
+  let data = JSON.parse(await fs.readFile(config, 'utf8'));
+  const provider = data.config.providerConfigRules.providerRules[0];
+  assert.equal(data.schemaVersion, 1);
+  assert.equal(provider.config.access.apiKey, 'second-private-secret');
+  assert.equal(provider.config.api.baseUrl, 'https://second.example.com/v1');
+  assert.deepEqual(provider.config.api.headers, { 'X-Custom': 'keep' });
+  const m = data.config.modelConfigRules.providerModelRules[0].config;
+  assert.equal(m.properties.contextWindow, 256000);
+  assert.equal(m.optionSpecs.maxOutputTokens.max, 16000);
+  assert.equal(m.properties.inputFormat.supportsImage, true);
+  assert.equal(m.properties.supportsNativeWebSearch, false);
+  await apply({ ...input('zcode'), model: 'second-model' });
+  data = JSON.parse(await fs.readFile(config, 'utf8'));
+  assert.deepEqual(data.config.providerConfigRules.providerRules[0].config.personalModelIds, ['test-model', 'second-model']);
+  assert.deepEqual(data.config.providerConfigRules.providerRules[1], saved.config.providerConfigRules.providerRules[1]);
+  assert.deepEqual(data.config.providerOrder, saved.config.providerOrder);
+  assert.deepEqual(data.config.defaultModelSelection, { providerId: 'onelinkai', modelId: 'second-model' });
+  assert.equal(await fs.readFile(legacy, 'utf8'), '{"provider":{"other":{}}}');
+  await apply({ ...input('zcode'), model: 'second-model' });
+  assert.deepEqual(JSON.parse(await fs.readFile(config, 'utf8')), data);
+});
+
+test('ZCode rejects unsupported versions and malformed configuration before writing', async t => {
+  const { root, service } = await fixture(t, true);
+  const file = path.join(root, '.zcode/v2/provider_config.json');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  for (const invalid of [{ schemaVersion: 2, config: {} }, { schemaVersion: 1, config: {} }]) {
+    const original = JSON.stringify(invalid);
+    await fs.writeFile(file, original);
+    await assert.rejects(service.preview(input('zcode')), /schemaVersion|配置结构/);
+    assert.equal(await fs.readFile(file, 'utf8'), original);
+  }
+});
+
+// Exercise the public transaction path: a catalog-only unit test misses capability filtering.
+test('image capability survives filtering, apply, reconfiguration and exact restore for every image adapter', async t => {
+  const { service } = await fixture(t, true);
+  const YAML = require('yaml');
+  const clients = ['codex', 'opencode', 'openclaw', 'pi', 'minimax', 'deepseek-harness', 'deepseek-harness-desktop', 'zed', 'vscode', 'zcode', 'workbuddy', 'hermes'];
+  function imageSupport(client, files) {
+    const file = name => files.find(f => path.basename(f.path) === name).content;
+    const json = name => require('jsonc-parser').parse(file(name));
+    if (client === 'codex') return json('onekey-model-catalog.json').models.find(m => m.slug === 'test-model').input_modalities.includes('image');
+    if (client === 'opencode') return json('opencode.json').provider.onelinkai.models['test-model'].modalities.input.includes('image');
+    if (client === 'openclaw') return json('openclaw.json').models.providers.onelinkai.models[0].input.includes('image');
+    if (client === 'pi') return json('models.json').providers.onelinkai.models[0].input.includes('image');
+    if (client === 'hermes') return YAML.parse(file('config.yaml')).custom_providers.find(p => p.name === 'onelinkai').models['test-model'].supports_vision === true;
+    if (client === 'minimax') return YAML.parse(file('config.yaml')).custom_provider.onelinkai.models['test-model'].capabilities.support_image;
+    if (client.startsWith('deepseek-harness')) return YAML.parse(file('cordis.patch.yml')).find(p => p.id === 'llm-pi-ai').config.providers.onelinkai.models[0].input.includes('image');
+    if (client === 'zed') return json('settings.json').language_models.openai_compatible.OneLinkAI.available_models[0].capabilities.images;
+    if (client === 'vscode') return json('chatLanguageModels.json').find(g => g.name === 'OneLinkAI').models[0].vision;
+    if (client === 'zcode') return json('provider_config.json').config.modelConfigRules.providerModelRules[0].config.properties.inputFormat.supportsImage;
+    return json('models.json').find(m => m.vendor === 'OneLinkAI').supportsImages;
+  }
+  for (const client of clients) {
+    const base = input(client, client === 'codex' ? 'responses' : 'openai');
+    const records = [];
+    for (const supportsImages of [true, undefined, false, undefined, true]) {
+      const plan = await service.preview({ ...base, modelSettings: supportsImages === undefined ? {} : { supportsImages } });
+      const expected = supportsImages ?? (records.length === 1);
+      assert.equal(imageSupport(client, plan.files), expected, client + ': preview ' + supportsImages);
+      const record = await service.apply(plan.token);
+      records.push(record);
+      const disk = await Promise.all(plan.files.map(async f => ({ ...f, content: await fs.readFile(f.path, 'utf8') })));
+      assert.equal(imageSupport(client, disk), expected, client + ': persisted ' + supportsImages);
+    }
+    for (const record of records.reverse()) await service.restore(record.id);
+  }
+});
+
+test('Codex default catalog repairs legacy text-only entries without blocking unknown vision models', async t => {
+  const { service } = await fixture(t, true);
+  for (const [model, expected] of [['gpt-5.4', true], ['custom-vision-alias', true], ['qwen/qwen3-coder-plus', false], ['qwen/qwen3-coder-plus-vision', true]]) {
+    const plan = await service.preview({ ...input('codex', 'responses'), model });
+    const file = plan.files.find(f => f.path.endsWith('onekey-model-catalog.json'));
+    const legacy = JSON.parse(file.content);
+    legacy.models[0].input_modalities = ['text'];
+    delete legacy.onekey;
+    await fs.mkdir(path.dirname(file.path), { recursive: true });
+    await fs.writeFile(file.path, JSON.stringify(legacy));
+    const next = await service.preview({ ...input('codex', 'responses'), model });
+    assert.equal(JSON.parse(next.files.find(f => f.path === file.path).content).models[0].input_modalities.includes('image'), expected, model);
+  }
+});
+
+
+test('full input modalities survive public configuration and image overrides', async t => {
+  const { service } = await fixture(t, true);
+  for (const client of ['opencode', 'zcode']) {
+    const value = { ...input(client), modelSettings: { inputModalities: ['text', 'image', 'pdf', 'audio', 'video'], outputModalities: ['text', 'audio'], supportsImages: false } };
+    const plan = await service.preview(value);
+    const file = plan.files.find(f => f.path.endsWith(client === 'opencode' ? 'opencode.json' : 'provider_config.json'));
+    if (client === 'zcode') {
+      const item = JSON.parse(file.content).config.modelConfigRules.providerModelRules[0].config;
+      assert.deepEqual(item.properties.inputFormat, { supportsText: true, supportsImage: false, supportsPdf: true, supportsAudio: true, supportsVideo: true });
+      assert.equal(item.properties.outputFormat, undefined);
+      const entry = await service.apply(plan.token);
+      const again = await service.preview(input(client));
+      assert.deepEqual(JSON.parse(again.files[0].content).config.modelConfigRules.providerModelRules[0].config, item);
+      await service.restore(entry.id);
+      continue;
+    }
+    const item = JSON.parse(file.content).provider.onelinkai.models['test-model'];
+    assert.deepEqual(item.modalities.input, ['text', 'pdf', 'audio', 'video'], client);
+    assert.deepEqual(item.modalities.output, ['text', 'audio'], client);
+    const entry = await service.apply(plan.token);
+    const again = await service.preview(input(client));
+    assert.deepEqual(JSON.parse(again.files.find(f => f.path === file.path).content).provider.onelinkai.models['test-model'].modalities, item.modalities);
+    await service.restore(entry.id);
+  }
+});
+
+test('reconfiguration preserves model limits and Pi pricing rather than resetting defaults', async t => {
+  const { service } = await fixture(t, true);
+  function row(client, files) {
+    const get = name => JSON.parse(files.find(f => path.basename(f.path) === name).content);
+    if (client === 'pi') return get('models.json').providers.onelinkai.models[0];
+    if (client === 'zed') return get('settings.json').language_models.openai_compatible.OneLinkAI.available_models[0];
+    if (client === 'vscode') return get('chatLanguageModels.json')[0].models[0];
+    return get('models.json')[0];
+  }
+  for (const client of ['pi', 'zed', 'vscode', 'workbuddy']) {
+    const first = await service.preview({ ...input(client), modelSettings: { contextWindow: 256000, maxTokens: 32000 } });
+    const record = await service.apply(first.token);
+    const next = await service.preview(input(client));
+    assert.deepEqual(row(client, next.files), row(client, first.files), client);
+    await service.restore(record.id);
+  }
+});
+
+test('native OpenCode provider is updated without being shadowed by legacy configuration', async t => {
+  const { root, service } = await fixture(t, true);
+  const file = path.join(root, '.config/opencode/opencode.jsonc');
+  const old = { provider: { onelinkai: { options: { apiKey: 'old-shadowed' } } }, providers: { onelinkai: { package: '@opencode/ai/providers/openai', settings: { timeout: false }, body: { custom: true }, models: { 'test-model': { modelID: 'real-model', capabilities: { tools: false, input: ['text', 'pdf'], output: ['text'] }, variants: [{ id: 'high', settings: { reasoningEffort: 'high' } }] }, untouched: {} } } } };
+  const original = '// preserve comment\n' + JSON.stringify(old);
+  await fs.mkdir(path.dirname(file), { recursive: true }); await fs.writeFile(file, original);
+  const plan = await service.preview({ ...input('opencode', 'responses'), modelSettings: { supportsImages: true, inputModalities: ['text', 'pdf', 'video'], outputModalities: ['text', 'audio'], supportsReasoning: true } });
+  const value = require('jsonc-parser').parse(plan.files[0].content);
+  assert.deepEqual(value.provider, { onelinkai: { options: { apiKey: '<REDACTED>' } } });
+  const native = value.providers.onelinkai;
+  assert.equal(native.settings.baseURL, 'https://api.example.com/v1');
+  assert.equal(native.settings.timeout, false);
+  assert.equal(native.models['test-model'].modelID, 'real-model');
+  assert.deepEqual(native.models['test-model'].capabilities, { tools: false, input: ['text', 'pdf', 'video', 'image'], output: ['text', 'audio'] });
+  assert.deepEqual(native.models['test-model'].variants, old.providers.onelinkai.models['test-model'].variants);
+  assert.ok(plan.notice.includes('V2'));
+  const record = await service.apply(plan.token);
+  assert.deepEqual(require('jsonc-parser').parse(await fs.readFile(file, 'utf8')).provider, old.provider);
+  await service.restore(record.id);
+  assert.equal(await fs.readFile(file, 'utf8'), original);
+});
+
+test('Hermes updates canonical list or existing v12 dict with runtime model and matching provider ID', async t => {
+  const { root, service } = await fixture(t, true);
+  const file = path.join(root, '.hermes/config.yaml');
+  const YAML = require('yaml');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  for (const source of ['list', 'dict']) {
+    const provider = { name: source === 'dict' ? 'OneLinkAI' : 'onelinkai', request_timeout_seconds: 900, models: { keep: { context_length: 10000 } } };
+    const old = source === 'list' ? { custom_providers: [{ name: 'other' }, provider] } : { providers: { onelinkai: provider, other: {} } };
+    await fs.writeFile(file, YAML.stringify(old));
+    const plan = await service.preview({ ...input('hermes'), modelSettings: { supportsImages: true } });
+    const next = YAML.parse(plan.files[0].content);
+    const route = source === 'list' ? next.custom_providers.find(p => p.name === 'onelinkai') : next.providers.onelinkai;
+    assert.equal(route.name, next.model.provider);
+    assert.equal(route.model, next.model.default);
+    assert.equal(route.request_timeout_seconds, 900);
+    assert.ok(route.models.keep);
+    assert.equal(route.models['test-model'].supports_vision, true);
+  }
+});
+
+test('Pi preserves pricing and compatibility; WorkBuddy writes per-model thinking mappings', async t => {
+  const { root, service } = await fixture(t, true);
+  const file = path.join(root, '.pi/agent/models.json');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const cost = { input: 2, output: 8, cacheRead: 0.1, cacheWrite: 1 };
+  await fs.writeFile(file, JSON.stringify({ providers: { onelinkai: { models: [{ id: 'test-model', contextWindow: 300000, maxTokens: 60000, cost, compat: { supportsDeveloperRole: false } }] } } }));
+  const map = { off: 'none', minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: 'max' };
+  const pi = await service.preview({ ...input('pi'), modelSettings: { thinkingLevelMap: map } });
+  const row = JSON.parse(pi.files[0].content).providers.onelinkai.models[0];
+  assert.deepEqual(row.cost, cost); assert.equal(row.compat.supportsDeveloperRole, false); assert.deepEqual(row.thinkingLevelMap, map);
+  const wb = await service.preview({ ...input('workbuddy'), modelSettings: { supportsReasoning: true, thinkingLevelMap: map } });
+  const model = JSON.parse(wb.files[0].content)[0];
+  assert.deepEqual(model.thinkingLevelMap, map);
+  assert.deepEqual(model.reasoning, { supportedEfforts: ['low', 'high', 'max'], defaultEffort: 'high', canDisableThinking: true });
+  await assert.rejects(service.preview({ ...input('pi'), modelSettings: { contextWindow: 20000 } }), /最大输出/);
+});
+
+test('model IDs containing @ configure successfully and Zed retains explicit tool capability flags', async t => {
+  const { root, service } = await fixture(t, true);
+  const plan = await service.preview({ ...input('zed'), model: 'model@v1', modelSettings: { supportsParallelToolCalls: false, contextWindow: 200000, maxTokens: 20000 } });
+  const record = await service.apply(plan.token);
+  const file = path.join(root, '.config/zed/settings.json');
+  const old = JSON.parse(await fs.readFile(file, 'utf8'));
+  old.language_models.openai_compatible.OneLinkAI.available_models[0].capabilities.prompt_cache_key = true;
+  await fs.writeFile(file, JSON.stringify(old));
+  const next = await service.preview({ ...input('zed'), model: 'model@v1' });
+  const model = JSON.parse(next.files[0].content).language_models.openai_compatible.OneLinkAI.available_models[0];
+  assert.equal(model.capabilities.parallel_tool_calls, false); assert.equal(model.capabilities.prompt_cache_key, true);
+  // Restore protection remains in force after an external edit.
+  await assert.rejects(service.restore(record.id), /变化|修改/);
+});
+
+test('Claude Desktop reconfiguration retains 1M, effort and other model choices; Claude Code preserves subagent', async t => {
+  const { service } = await fixture(t, true);
+  const first = await service.preview({ ...input('claude-desktop', 'anthropic'), model: 'claude-sonnet-test', modelSettings: { name: 'Saved', supports1m: true, reasoningEffort: 'high' } });
+  await service.apply(first.token);
+  await service.apply((await service.preview({ ...input('claude-desktop', 'anthropic'), model: 'claude-opus-test' })).token);
+  const next = await service.preview({ ...input('claude-desktop', 'anthropic'), model: 'claude-sonnet-test' });
+  const models = JSON.parse(next.files.find(f => path.basename(f.path) === '7c35be79-0924-49ad-9f82-5b07e5c2904a.json').content).inferenceModels;
+  assert.deepEqual(models, [{ name: 'claude-sonnet-test', labelOverride: 'Saved', supports1m: true, maxEffort: 'high' }, 'claude-opus-test']);
+  await service.apply((await service.preview({ ...input('claude', 'anthropic'), modelSettings: { subagentModel: 'my-subagent' } })).token);
+  const claude = JSON.parse((await service.preview(input('claude', 'anthropic'))).files[0].content);
+  assert.equal(claude.env.CLAUDE_CODE_SUBAGENT_MODEL, 'my-subagent');
+  assert.equal(claude.env.ANTHROPIC_DEFAULT_FABLE_MODEL, 'test-model');
+});
+
+test('local provider routes coexist with identical model IDs and restore without overwriting each other', async t => {
+  const { service } = await fixture(t, true);
+  const YAML = require('yaml'), toml = require('@iarna/toml');
+  const clients = ['codex', 'grok', 'opencode', 'pi', 'openclaw', 'minimax', 'deepseek-harness', 'deepseek-harness-desktop', 'hermes', 'zed', 'vscode', 'zcode', 'claude-desktop'];
+  for (const client of clients) {
+    const protocol = ['codex', 'grok'].includes(client) ? 'responses' : client === 'claude-desktop' ? 'anthropic' : 'openai';
+    const firstInput = { ...input(client, protocol), ...(client === 'claude-desktop' ? { model: 'claude-sonnet-test' } : {}), providerId: 'provider-a', baseURL: 'https://a.example.com', apiKey: 'provider-a-private-secret' };
+    const first = await service.preview(firstInput); const recordA = await service.apply(first.token);
+    const savedA = await Promise.all(first.files.map(file => fs.readFile(file.path, 'utf8')));
+    const second = await service.preview({ ...firstInput, providerId: 'provider-b', baseURL: 'https://b.example.com', apiKey: 'provider-b-private-secret' });
+    const recordB = await service.apply(second.token);
+    const allFiles = new Map([...first.files, ...second.files].map(f => [f.path, f]));
+    const contents = await Promise.all([...allFiles.keys()].map(file => fs.readFile(file, 'utf8')));
+    const data = contents.join('\n');
+    assert.ok(data.includes('https://a.example.com'), client + ': first route lost');
+    assert.ok(data.includes('https://b.example.com'), client + ': second route lost');
+    if (!['zed', 'vscode'].includes(client)) {
+      assert.ok(data.includes('provider-a-private-secret'), client + ': first key lost');
+      assert.ok(data.includes('provider-b-private-secret'), client + ': second key lost');
+    }
+    if (client === 'codex') {
+      assert.notEqual(first.files.find(f => f.path.endsWith('-model-catalog.json')).path, second.files.find(f => f.path.endsWith('-model-catalog.json')).path);
+      const config = toml.parse(contents.find(text => text.includes('model_provider =')));
+      assert.equal(Object.keys(config.model_providers).length, 2);
+    }
+    if (client.startsWith('deepseek-harness')) {
+      const credential = YAML.parse(contents.find(text => text.includes('refs:')));
+      assert.equal(Object.keys(credential.refs).length, 2);
+    }
+    await service.restore(recordB.id);
+    for (let i = 0; i < first.files.length; i++) assert.equal(await fs.readFile(first.files[i].path, 'utf8'), savedA[i], client + ': exact restoration');
+    // Reconfiguration of A must still find its own entry, independent of B.
+    const again = await service.preview(firstInput);
+    const recordAgain = await service.apply(again.token);
+    await service.restore(recordAgain.id);
+    await service.restore(recordA.id);
+  }
+});
+
+test('declared provider pricing maps to native Pi, OpenClaw and both OpenCode dialects', async t => {
+  const { root, service } = await fixture(t, true);
+  const cost = { input: 1, output: 3, cacheRead: 0.1, cacheWrite: 1.5 };
+  for (const client of ['pi', 'openclaw', 'opencode']) {
+    const plan = await service.preview({ ...input(client), modelSettings: { cost } });
+    const data = JSON.parse(plan.files[0].content);
+    const row = client === 'pi' ? data.providers.onelinkai.models[0] : client === 'openclaw' ? data.models.providers.onelinkai.models[0] : data.provider.onelinkai.models['test-model'];
+    assert.deepEqual(row.cost, client === 'opencode' ? { input: 1, output: 3, cache_read: 0.1, cache_write: 1.5 } : cost);
+  }
+  const nativeFile = path.join(root, '.config/opencode/opencode.json');
+  await fs.mkdir(path.dirname(nativeFile), { recursive: true });
+  await fs.writeFile(nativeFile, JSON.stringify({ providers: { onelinkai: { models: { 'test-model': { cost: { input: 2, output: 4, cache: { write: 2 }, extension: 'keep' } } } } } }));
+  const native = await service.preview({ ...input('opencode'), modelSettings: { cost: { input: 1, output: 3, cacheRead: 0.1 } } });
+  assert.deepEqual(JSON.parse(native.files[0].content).providers.onelinkai.models['test-model'].cost, { input: 1, output: 3, cache: { read: 0.1, write: 2 }, extension: 'keep' });
+});
+
+test('WorkBuddy same-ID providers fail explicitly rather than overwriting saved credentials', async t => {
+  const { service } = await fixture(t, true);
+  const a = { ...input('workbuddy'), providerId: 'a' };
+  const first = await service.preview(a); const record = await service.apply(first.token);
+  const original = await fs.readFile(first.files[0].path, 'utf8');
+  await assert.rejects(service.preview({ ...a, providerId: 'b' }), /冲突/);
+  assert.equal(await fs.readFile(first.files[0].path, 'utf8'), original);
+  await service.restore(record.id);
+});
+
+test('partial configuration validates retained limits and Gemini thinking budget before any write', async t => {
+  const { service } = await fixture(t, true);
+  for (const client of ['opencode', 'zcode', 'minimax', 'openclaw', 'deepseek-harness', 'deepseek-harness-desktop']) {
+    const first = await service.preview({ ...input(client), modelSettings: { contextWindow: 256000, maxTokens: 64000 } });
+    const record = await service.apply(first.token);
+    const original = await fs.readFile(first.files[0].path, 'utf8');
+    await assert.rejects(service.preview({ ...input(client), modelSettings: { contextWindow: 32000 } }), /最大输出/, client);
+    assert.equal(await fs.readFile(first.files[0].path, 'utf8'), original);
+    await service.restore(record.id);
+  }
+  const first = await service.preview({ ...input('gemini', 'gemini'), modelSettings: { maxTokens: 32000, thinkingBudget: 16000 } });
+  const record = await service.apply(first.token);
+  await assert.rejects(service.preview({ ...input('gemini', 'gemini'), modelSettings: { maxTokens: 8000 } }), /思考预算/);
+  await service.restore(record.id);
+});
+
+test('restore preview compares live files with sanitized original backups and stays readable after restore', async t => {
+  const { service } = await fixture(t, true);
+  const file = (await service.preview(input('opencode'))).files[0].path;
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const original = '{"theme":"original","apiKey":"original-private-key"}\n';
+  await fs.writeFile(file, original);
+  const entry = await service.apply((await service.preview(input('opencode'))).token);
+  let preview = await service.restorePreview(entry.id);
+  assert.equal(preview.blocked, false);
+  assert.equal(preview.changed, false);
+  assert.equal(preview.files[0].action, '覆盖文件');
+  assert.match(preview.files[0].backupContent, /original/);
+  assert.ok(!JSON.stringify(preview).includes('original-private-key'));
+  assert.ok(!JSON.stringify(preview).includes(input('opencode').apiKey));
+  await fs.writeFile(file, '{"theme":"later"}');
+  preview = await service.restorePreview(entry.id);
+  assert.equal(preview.changed, true);
+  assert.match(preview.files[0].currentContent, /later/);
+  assert.equal(await fs.readFile(file, 'utf8'), '{"theme":"later"}');
+  await service.restore(entry.id, { force: true });
+  assert.equal(await fs.readFile(file, 'utf8'), original);
+  assert.match((await service.restorePreview(entry.id)).files[0].backupContent, /original/);
+  await assert.rejects(service.restorePreview('../unknown'), /备份不存在/);
+});
+
+test('restore preview distinguishes absent originals, missing backups and malformed content', async t => {
+  const { root, service } = await fixture(t, true);
+  const first = await service.apply((await service.preview(input('codex', 'responses'))).token);
+  const initial = await service.restorePreview(first.id);
+  assert.ok(initial.files.every(file => file.action === '删除文件' && file.backupContent === null));
+  const next = await service.apply((await service.preview(input('codex', 'responses'))).token);
+  const file = next.files.find(file => file.existed);
+  await fs.rm(path.join(root, 'state/backups', next.id, file.index + '.bak'));
+  await fs.writeFile(file.path, 'invalid secret=do-not-display');
+  const preview = await service.restorePreview(next.id);
+  assert.equal(preview.blocked, true);
+  assert.equal(preview.files.find(item => item.index === file.index).missingBackup, true);
+  assert.ok(!JSON.stringify(preview).includes('do-not-display'));
+});
+
+
+test('restore preview protects opaque credentials in authentication files', async t => {
+  const { root, service } = await fixture(t, true);
+  const id = 'auth-preview';
+  const file = path.join(root, '.pi/agent/auth.json');
+  const backup = path.join(root, 'state/backups', id, '0.bak');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  await fs.mkdir(path.dirname(backup), { recursive: true });
+  await fs.writeFile(file, JSON.stringify({ customProvider: 'opaque-current-private-value' }));
+  await fs.writeFile(backup, JSON.stringify({ customProvider: 'opaque-backup-private-value' }));
+  await fs.writeFile(path.join(root, 'state/history.json'), JSON.stringify([{ id, client: 'pi', files: [{ path: file, index: 0, existed: true, hash: '' }] }]));
+  const preview = await service.restorePreview(id);
+  assert.equal(preview.blocked, false);
+  assert.match(preview.files[0].currentContent, /认证文件/);
+  assert.match(preview.files[0].backupContent, /认证文件/);
+  assert.ok(!JSON.stringify(preview).includes('opaque-current-private-value'));
+  assert.ok(!JSON.stringify(preview).includes('opaque-backup-private-value'));
+});
+
+test('ZCode 4 default selection takes precedence over obsolete global preferences', async t => {
+  const { root, bin, service } = await fixture(t, true);
+  await service.apply((await service.preview(input('zcode'))).token);
+  let zcodeReads = 0;
+  const reader = createAgentService({ home: root, dataDir: path.join(root, 'state'), platform: 'darwin', env: { PATH: bin }, applicationDirs: [], command: async () => ({ stdout: '4.0.0\n' }), readClientSelection: async client => {
+    if (client === 'zcode') { zcodeReads++; return { model: 'obsolete-model', selectionSource: 'last-selection' }; }
+    return null;
+  } });
+  const zcode = (await reader.detect()).find(c => c.id === 'zcode');
+  assert.equal(zcode.configuration.model, 'test-model');
+  assert.deepEqual(zcode.configuration.models, ['test-model']);
+  assert.equal(zcodeReads, 0);
 });

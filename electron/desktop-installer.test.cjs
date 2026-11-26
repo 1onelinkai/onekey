@@ -24,7 +24,7 @@ test('desktop corrupt downloads never reach extraction or applications directory
   let executed = false;
   await assert.rejects(installDesktop({ client: 'vscode', home, root, system: { platform: 'darwin', arch: 'arm64' }, state: {}, log: () => {}, detect: async () => [],
     execute: async () => { executed = true; }, fetcher: async url => url.includes('/api/cask/') ? { ok: true, json: async () => ({ url: 'https://update.code.visualstudio.com/1/darwin-arm64/stable', sha256: 'a'.repeat(64) }) } : { ok: true, body: [Buffer.from('corrupt')] },
-  }), /所有安装包线路失败/);
+  }), /安装包下载失败/);
   assert.equal(executed, false);
   assert.deepEqual(await fs.readdir(root), ['downloads']);
   await assert.rejects(fs.access(path.join(home, 'Applications')));
@@ -60,8 +60,8 @@ test('interrupted desktop download resumes at saved offset and validates complet
       return { ok: true, status: 206, headers: new Headers({ 'content-range': 'bytes 6-11/12' }), body: [data.subarray(6)] };
     },
   };
-  await assert.rejects(installDesktop(options), /所有安装包线路失败/);
   await assert.rejects(installDesktop(options), /reached extraction/);
+  assert.equal(attempt, 2, 'interrupted download should resume automatically');
   assert.deepEqual(await fs.readFile(path.join(root, 'downloads', hash + '.zip')), data);
 });
 
@@ -117,4 +117,45 @@ for (const failure of [null, 'signature', 'verification']) test(`${client} ${for
   assert.equal(state.routes.downloads[0].available, true);
   assert.equal(state.routes.downloads[0].selected, true);
   if (failure === 'signature') await assert.rejects(fs.access(destination), { code: 'ENOENT' });
+});
+
+for (const outcome of ['valid', 'corrupt', 'timeout']) test(`desktop system download fallback: ${outcome}`, async t => {
+  const home = await fs.mkdtemp(path.join(os.tmpdir(), 'desktop-system-download-'));
+  t.after(() => fs.rm(home, { recursive: true, force: true }));
+  const root = path.join(home, 'managed'); await fs.mkdir(root);
+  const data = Buffer.from('official-claude-download');
+  const hash = crypto.createHash('sha256').update(data).digest('hex');
+  const logs = []; const state = {}; let downloads = 0; let extracted = false;
+  const metadata = { url: 'https://downloads.claude.ai/releases/darwin/universal/1/Claude.zip', sha256: hash };
+  const options = { client: 'claude-desktop', home, root, system: { platform: 'darwin', arch: 'arm64' },
+    state, log: line => logs.push(line), detect: async () => [],
+    fetcher: async url => {
+      if (url.includes('/api/cask/')) return { ok: true, json: async () => metadata };
+      downloads++;
+      if (downloads === 1) return { ok: true, status: 200, body: (async function* () {
+        yield data.subarray(0, 4); throw new Error('net::ERR_CONNECTION_RESET');
+      })() };
+      throw new Error('net::ERR_CONNECTION_TIMED_OUT');
+    },
+    execute: async (file, args) => {
+      if (file.endsWith('/curl')) {
+        assert.ok(args.includes('--continue-at'));
+        assert.equal(args.at(-1), metadata.url);
+        assert.equal(args[args.indexOf('--proto-redir') + 1], '=https');
+        assert.equal(args[args.indexOf('--max-filesize') + 1], String(2 * 1024 ** 3));
+        if (outcome === 'timeout') throw new Error('curl: connection timed out');
+        await fs.appendFile(args[args.indexOf('--output') + 1], outcome === 'corrupt' ? Buffer.from('bad') : data.subarray(4));
+      } else if (file.endsWith('/ditto')) { extracted = true; throw new Error('verified archive reached extraction'); }
+      else assert.fail('Unexpected command ' + file);
+    },
+  };
+  await assert.rejects(installDesktop(options), outcome === 'valid' ? /verified archive reached extraction/ : /安装包下载失败/);
+  assert.equal(downloads, 2);
+  assert.equal(extracted, outcome === 'valid');
+  assert.equal(state.routes.downloads[1].selected, outcome === 'valid' ? true : undefined);
+  if (outcome === 'corrupt') {
+    assert.ok(logs.some(line => line.includes('SHA-256 不匹配')));
+    await assert.rejects(fs.access(path.join(root, 'downloads', hash + '.zip')), { code: 'ENOENT' });
+  }
+  await assert.rejects(fs.access(path.join(home, 'Applications')), { code: 'ENOENT' });
 });

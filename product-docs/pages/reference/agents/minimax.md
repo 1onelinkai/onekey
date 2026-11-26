@@ -52,26 +52,20 @@ custom_provider.onelinkai.options.apiKey，authMode=api-key。
 ### ~/.minimax/config.yaml
 
 ```yaml
-{
-  custom_provider:
-    {
-      onelinkai:
-        {
-          name: OneLinkAI,
-          kind: custom,
-          enabled: true,
-          api: openai-completions,
-          options:
-            {
-              baseURL: https://api.example.com/v1,
-              apiKey: <API_KEY>,
-              authMode: api-key
-            },
-          models: { example-model: { name: example-model } }
-        }
-    },
-  defaultModel: custom_provider:onelinkai/example-model
-}
+custom_provider:
+  onelinkai:
+    name: OneLinkAI
+    kind: custom
+    enabled: true
+    api: openai-completions
+    options:
+      baseURL: https://api.example.com/v1
+      apiKey: <REDACTED>
+      authMode: api-key
+    models:
+      example-model:
+        name: example-model
+defaultModel: custom_provider:onelinkai/example-model
 ```
 
 ## 填写高级参数后的生成结果
@@ -90,34 +84,25 @@ custom_provider.onelinkai.options.apiKey，authMode=api-key。
 ### ~/.minimax/config.yaml
 
 ```yaml
-{
-  custom_provider:
-    {
-      onelinkai:
-        {
-          name: OneLinkAI,
-          kind: custom,
-          enabled: true,
-          api: openai-completions,
-          options:
-            {
-              baseURL: https://api.example.com/v1,
-              apiKey: <API_KEY>,
-              authMode: api-key
-            },
-          models:
-            {
-              example-model:
-                {
-                  name: 示例显示名称,
-                  limit: { context: 128000, output: 8192 },
-                  capabilities: { support_image: true }
-                }
-            }
-        }
-    },
-  defaultModel: custom_provider:onelinkai/example-model
-}
+custom_provider:
+  onelinkai:
+    name: OneLinkAI
+    kind: custom
+    enabled: true
+    api: openai-completions
+    options:
+      baseURL: https://api.example.com/v1
+      apiKey: <REDACTED>
+      authMode: api-key
+    models:
+      example-model:
+        name: 示例显示名称
+        limit:
+          context: 128000
+          output: 8192
+        capabilities:
+          support_image: true
+defaultModel: custom_provider:onelinkai/example-model
 ```
 
 ## 生效与使用注意

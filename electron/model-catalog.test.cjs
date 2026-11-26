@@ -15,6 +15,7 @@ const directory = { code: 0, data: { data: [
 
 test('complete directory finds the reported hidden ID absent from the square listing', async () => {
   const models = await fetchModelCatalog({ fetcher: async (url, options) => {
+    assert.equal(new URL(url).origin, 'https://api-dev.wanlian.cloud');
     assert.equal(new URL(url).pathname, MODEL_CATALOG_PATH);
     assert.equal(options.headers?.Authorization, undefined);
     return { ok: true, json: async () => directory };

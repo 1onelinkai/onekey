@@ -65,7 +65,7 @@ function createConfigInspector({ dirs, home, env, claudeDesktopThreepDir, profil
       'deepseek-harness': ['profiles/web/cordis.patch.yml', 'cordis.patch.yml', 'config.yaml', '.credentials.yaml', '.env'],
       'deepseek-harness-desktop': ['profiles/desktop/cordis.patch.yml', 'cordis.patch.yml', '.credentials.yaml'],
       zed: ['settings.json'], vscode: ['settings.json', 'chatLanguageModels.json'],
-      zcode: ['config.json', 'setting.json', 'model-providers.json', 'credentials.json'], workbuddy: ['models.json', 'settings.json', 'mcp.json', 'mcp-approvals.json'], hermes: ['config.yaml', '.env'],
+      zcode: ['provider_config.json', 'config.json', 'setting.json', 'model-providers.json', 'credentials.json'], workbuddy: ['models.json', 'settings.json', 'mcp.json', 'mcp-approvals.json'], hermes: ['config.yaml', '.env'],
     };
     if (!Object.hasOwn(names, client)) throw new Error('未知客户端');
     const files = names[client].map(name => ({ path: path.join(dirs[client], name), label: name }));
@@ -88,6 +88,14 @@ function createConfigInspector({ dirs, home, env, claudeDesktopThreepDir, profil
     const files = candidates(client);
     const notes = ['读取本机用户级配置；项目级配置、命令行参数和环境变量可能覆盖这些设置。', '结构化配置经脱敏并格式化显示，注释不展示；环境文件仅展示变量名，认证文件仅展示存在状态。'];
     const add = (file, label) => { if (!files.some(item => item.path === file)) files.push({ path: file, label }); };
+    if (client === 'codex') {
+      try {
+        const entries = await fs.readdir(dirs.codex, { withFileTypes: true });
+        for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+          if (entry.isFile() && /^onekey-[a-f0-9]{16}-model-catalog\.json$/.test(entry.name)) add(path.join(dirs.codex, entry.name), entry.name);
+        }
+      } catch (error) { if (error.code !== 'ENOENT') notes.push('Codex 模型目录扫描失败：' + error.message); }
+    }
     // Discover client profiles only within known configuration directories.
     let discovery;
     if (client === 'claude-desktop') discovery = { root: path.join(claudeDesktopThreepDir, 'configLibrary'), file: true };
@@ -131,4 +139,4 @@ function createConfigInspector({ dirs, home, env, claudeDesktopThreepDir, profil
   }
   return { inspect };
 }
-module.exports = { createConfigInspector };
+module.exports = { createConfigInspector, displayContent };

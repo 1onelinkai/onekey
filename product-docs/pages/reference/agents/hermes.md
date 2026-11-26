@@ -36,8 +36,9 @@ config.yaml 的 providers.onelinkai.api_key。
 
 - `contextWindow`：上下文窗口。
 - `reasoningEffort`：推理档位。
+- `supportsImages`：图片输入。
 
-支持上下文与默认推理档位。Hermes 官方将输出上限交给提供方管理，不提供用户配置项。
+新增服务商写 custom_providers 列表，兼容已有 v12 providers 字典；同步 provider ID、单数 model 和 models 字典。图片开启写 supports_vision=true，关闭移除声明并交回 Hermes 目录判断；输出上限由提供方管理。
 
 推理档位：`none`、`minimal`、`low`、`medium`、`high`、`xhigh`。允许值来自当前客户端专用能力表，不由所有客户端的并集推断。
 
@@ -50,20 +51,17 @@ config.yaml 的 providers.onelinkai.api_key。
 ### ~/.hermes/config.yaml
 
 ```yaml
-{
-  providers:
-    {
-      onelinkai:
-        {
-          name: OneLinkAI,
-          base_url: https://api.example.com/v1,
-          api_key: "<REDACTED>"
-          api_mode: chat_completions,
-          models: { example-model: {} }
-        }
-    },
-  model: { provider: onelinkai, default: example-model }
-}
+custom_providers:
+  - name: onelinkai
+    base_url: https://api.example.com/v1
+    api_key: <REDACTED>
+    api_mode: chat_completions
+    model: example-model
+    models:
+      example-model: {}
+model:
+  provider: onelinkai
+  default: example-model
 ```
 
 ## 填写高级参数后的生成结果
@@ -73,28 +71,30 @@ config.yaml 的 providers.onelinkai.api_key。
 ```json
 {
   "contextWindow": 128000,
-  "reasoningEffort": "high"
+  "reasoningEffort": "high",
+  "supportsImages": true
 }
 ```
 
 ### ~/.hermes/config.yaml
 
 ```yaml
-{
-  providers:
-    {
-      onelinkai:
-        {
-          name: OneLinkAI,
-          base_url: https://api.example.com/v1,
-          api_key: "<REDACTED>"
-          api_mode: chat_completions,
-          models: { example-model: { context_length: 128000 } }
-        }
-    },
-  model: { provider: onelinkai, default: example-model, context_length: 128000 },
-  agent: { reasoning_effort: high }
-}
+custom_providers:
+  - name: onelinkai
+    base_url: https://api.example.com/v1
+    api_key: <REDACTED>
+    api_mode: chat_completions
+    model: example-model
+    models:
+      example-model:
+        context_length: 128000
+        supports_vision: true
+model:
+  provider: onelinkai
+  default: example-model
+  context_length: 128000
+agent:
+  reasoning_effort: high
 ```
 
 ## 生效与使用注意

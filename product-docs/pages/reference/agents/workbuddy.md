@@ -39,8 +39,9 @@ models.json 的目标模型 apiKey。
 - `supportsImages`：图片输入。
 - `supportsTools`：工具调用。
 - `supportsReasoning`：推理能力。
+- `thinkingLevelMap`：思考档位映射。
 
-支持上下文、输出上限、图片、工具和推理能力；配置后需在应用中选择模型。
+支持模型规格、图片、工具、推理能力和思考档位映射；映射会生成客户端可选强度。配置后需在应用中选择模型。
 
 没有为本应用开放额外的通用推理档位映射。
 

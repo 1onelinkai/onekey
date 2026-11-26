@@ -40,10 +40,12 @@ models.json 的 providers.onelinkai.apiKey。
 - `supportsImages`：图片输入。
 - `supportsReasoning`：推理能力。
 - `reasoningEffort`：推理档位。
+- `thinkingLevelMap`：思考档位映射。
+- `cost`：模型价格。
 
-支持模型规格、图片与推理能力以及默认思考档位。请确认模型实际支持所选能力。
+支持模型规格、图片与推理能力、默认思考档位和按模型配置的思考档位映射（含 max）。重配保留价格与兼容参数。映射须与服务商协议匹配。
 
-推理档位：`off`、`minimal`、`low`、`medium`、`high`、`xhigh`。允许值来自当前客户端专用能力表，不由所有客户端的并集推断。
+推理档位：`off`、`minimal`、`low`、`medium`、`high`、`xhigh`、`max`。允许值来自当前客户端专用能力表，不由所有客户端的并集推断。
 
 参数数值、默认值和“留空”语义见[共用参数](/reference/parameters)。能力声明不会替你获得服务商本来不支持的能力。
 

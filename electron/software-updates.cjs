@@ -1,5 +1,5 @@
 // Updates OneLinkAI itself. Agent updates live in agent-updates.cjs.
-const DEFAULT_UPDATE_URL = 'https://www.onelinkai.cloud/api/desktop-updates/stable';
+const DEFAULT_UPDATE_URL = 'https://api-dev.wanlian.cloud/api/desktop-updates/stable';
 
 function updateFeed(baseURL, platform, arch) {
   const url = new URL(baseURL);

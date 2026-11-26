@@ -14,6 +14,7 @@ test('live adapter authenticates, scopes keys, refreshes once and refuses masked
   let searchFailure = false;
   const calls = [];
   const fetcher = async (url, options) => {
+    assert.equal(new URL(url).origin, 'https://api-dev.wanlian.cloud');
     const endpoint = new URL(url).pathname;
     const body = options.body ? JSON.parse(options.body) : {};
     calls.push({ endpoint, body });
@@ -204,4 +205,35 @@ test('current API preserves key types and scopes organization logs by server-pro
   await service.requests({ org: 'personal' });
   assert.equal(calls.at(-1).body.userId, 7);
   assert.equal(calls.at(-1).body.tenantId, undefined);
+});
+
+for (const clientType of ['onekey', 'router']) test(`login and refresh retain the ${clientType} client identity`, async () => {
+  let stored;
+  let expired = true;
+  const identities = [];
+  const service = createLivePlatform({ sessionStore: { save: value => { stored = value; }, load: () => stored, clear() {} },
+    fetcher: async (url, options) => {
+      const endpoint = new URL(url).pathname;
+      const body = JSON.parse(options.body);
+      if (endpoint === '/sso/client/getUserInfo') {
+        identities.push(body.clientType);
+        return { ok: true, json: async () => ({ code: 200, data: { userDetails: { userId: 42 } } }) };
+      }
+      if (endpoint === '/sso/client/refreshToken') {
+        identities.push(body.clientType); assert.equal(body.refreshToken, 'refresh');
+        return { ok: true, json: async () => ({ code: 200, data: { access_token: 'renewed' } }) };
+      }
+      if (expired) { expired = false; return { status: 401, ok: false }; }
+      return { ok: true, json: async () => ({ code: 200, data: [] }) };
+    } });
+  await service.acceptSession({ accessToken: 'access', refreshToken: 'refresh', ...(clientType === 'onekey' ? { clientType } : {}) });
+  assert.equal(stored.clientType, clientType);
+  await service.orgs();
+  assert.deepEqual(identities, [clientType, clientType]);
+  assert.equal(stored.accessToken, 'renewed');
+});
+
+test('unknown login client identity is rejected before sending credentials', async () => {
+  const service = createLivePlatform({ fetcher: async () => assert.fail('must not call API') });
+  await assert.rejects(service.acceptSession({ accessToken: 'access', clientType: 'unknown' }), /客户端标识/);
 });

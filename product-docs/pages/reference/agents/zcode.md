@@ -15,31 +15,33 @@
 
 ## 写入范围与保留规则
 
-在 config.json 整体替换 provider.onelinkai；其他 provider 保留。设置 enabled=true、source=custom；没有另写全局默认模型字段。
+写入 provider_config.json（schemaVersion=1），合并个人服务商与模型规则，并设置 defaultModelSelection；保留其他服务商、模型与规则。旧 config.json 不再作为写入目标。
 
 ## Key 保存与手动步骤
 
-provider.onelinkai.options.apiKey。
+config.providerConfigRules.providerRules[].config.access.apiKey。
 
 ## 字段如何映射
 
 | 原生配置字段 | 写入规则 |
 | --- | --- |
-| `provider.onelinkai.name` | OneLinkAI |
-| `…kind` | anthropic / openai（Responses）/ openai-compatible |
-| `…options.baseURL` | Anthropic 根地址，其余 + /v1 |
-| `…models.<ID>.contextWindow / maxOutputTokens` | 填写时映射窗口 / 输出 |
-| `…models.<ID>.modalities.input` | supportsImages 为 true 时 text,image，否则 text |
-| `…enabled / source` | true / custom |
+| `providerId / providerName` | OneKey 服务商标识 / 显示名称 |
+| `config.api.type` | anthropic-messages / openai-responses / openai-chat-completions |
+| `config.api.baseUrl` | Anthropic 根地址，其余 + /v1 |
+| `config.personalModelIds` | 合并模型 ID |
+| `modelConfigRules.*.config.properties` | contextWindow、inputFormat、supportsToolCall |
+| `modelConfigRules.*.config.optionSpecs.maxOutputTokens.max` | 最大输出 Token |
+| `defaultModelSelection` | 当前配置的 providerId / modelId |
 
 ## 本应用支持的高级参数
 
-- `name`：模型显示名称。
 - `contextWindow`：上下文窗口。
 - `maxTokens`：最大输出 Token。
 - `supportsImages`：图片输入。
+- `supportsTools`：工具调用。
+- `inputModalities`：输入类型。
 
-支持上下文、输出上限和图片输入能力，写入 v2 模型配置。
+适配 ZCode 4 的 provider_config.json，配置服务商、模型并设置默认模型。支持窗口、输出上限、工具调用和图片/PDF/音频/视频输入声明；实际能力取决于模型。保留已有规则与其他模型。
 
 没有为本应用开放额外的通用推理档位映射。
 
@@ -49,25 +51,51 @@ provider.onelinkai.options.apiKey。
 
 示例输入：模型 `example-model`、服务根地址 `https://api.example.com`、OpenAI Chat Completions。展示的是空配置文件上的完整结果；已有文件会按前述规则修改。`<API_KEY>` 为预览脱敏符号，实际写入由主进程持有的 Key。
 
-### ~/.zcode/v2/config.json
+### ~/.zcode/v2/provider_config.json
 
 ```jsonc
 {
-  "provider": {
-    "onelinkai": {
-      "name": "OneLinkAI",
-      "options": {
-        "baseURL": "https://api.example.com/v1",
-        "apiKey": "<REDACTED>"
-      },
-      "models": {
-        "example-model": {
-          "name": "example-model"
+  "schemaVersion": 1,
+  "config": {
+    "providerConfigRules": {
+      "providerRules": [
+        {
+          "providerId": "onelinkai",
+          "providerName": "OneLinkAI",
+          "enabled": true,
+          "config": {
+            "group": "standard-personal",
+            "visibility": "visible",
+            "access": {
+              "type": "api-key",
+              "apiKey": "<REDACTED>"
+            },
+            "api": {
+              "type": "openai-chat-completions",
+              "baseUrl": "https://api.example.com/v1"
+            },
+            "personalModelIds": [
+              "example-model"
+            ]
+          }
         }
-      },
-      "kind": "openai-compatible",
-      "enabled": true,
-      "source": "custom"
+      ]
+    },
+    "modelConfigRules": {
+      "providerModelRules": [
+        {
+          "providerId": "onelinkai",
+          "modelId": "example-model",
+          "config": {
+            "enabled": true
+          }
+        }
+      ],
+      "manualProviderModelRules": []
+    },
+    "defaultModelSelection": {
+      "providerId": "onelinkai",
+      "modelId": "example-model"
     }
   }
 }
@@ -79,40 +107,70 @@ provider.onelinkai.options.apiKey。
 
 ```json
 {
-  "name": "示例显示名称",
   "contextWindow": 128000,
   "maxTokens": 8192,
-  "supportsImages": true
+  "supportsImages": true,
+  "supportsTools": true
 }
 ```
 
-### ~/.zcode/v2/config.json
+### ~/.zcode/v2/provider_config.json
 
 ```jsonc
 {
-  "provider": {
-    "onelinkai": {
-      "name": "OneLinkAI",
-      "options": {
-        "baseURL": "https://api.example.com/v1",
-        "apiKey": "<REDACTED>"
-      },
-      "models": {
-        "example-model": {
-          "name": "示例显示名称",
-          "contextWindow": 128000,
-          "maxOutputTokens": 8192,
-          "modalities": {
-            "input": [
-              "text",
-              "image"
+  "schemaVersion": 1,
+  "config": {
+    "providerConfigRules": {
+      "providerRules": [
+        {
+          "providerId": "onelinkai",
+          "providerName": "OneLinkAI",
+          "enabled": true,
+          "config": {
+            "group": "standard-personal",
+            "visibility": "visible",
+            "access": {
+              "type": "api-key",
+              "apiKey": "<REDACTED>"
+            },
+            "api": {
+              "type": "openai-chat-completions",
+              "baseUrl": "https://api.example.com/v1"
+            },
+            "personalModelIds": [
+              "example-model"
             ]
           }
         }
-      },
-      "kind": "openai-compatible",
-      "enabled": true,
-      "source": "custom"
+      ]
+    },
+    "modelConfigRules": {
+      "providerModelRules": [
+        {
+          "providerId": "onelinkai",
+          "modelId": "example-model",
+          "config": {
+            "enabled": true,
+            "properties": {
+              "contextWindow": 128000,
+              "supportsToolCall": true,
+              "inputFormat": {
+                "supportsImage": true
+              }
+            },
+            "optionSpecs": {
+              "maxOutputTokens": {
+                "max": 8192
+              }
+            }
+          }
+        }
+      ],
+      "manualProviderModelRules": []
+    },
+    "defaultModelSelection": {
+      "providerId": "onelinkai",
+      "modelId": "example-model"
     }
   }
 }
@@ -120,9 +178,9 @@ provider.onelinkai.options.apiKey。
 
 ## 生效与使用注意
 
-支持三种非 Gemini 协议，重启后在 ZCode 中选 OneLinkAI 模型。不要把模型定义写入等同于已切换当前会话。
+适配 ZCode 4。刷新模型配置或重新打开客户端后，在新会话中确认模型；已有会话可能保留原选择。配置写入校验不代表模型请求成功。
 
-**当前写入提示：** 配置后重启客户端，在模型列表中选择 OneLinkAI 模型。
+**当前写入提示：** 已写入 ZCode 4 服务商配置并设置默认模型。请刷新模型配置或重新打开 ZCode，在新会话中确认模型；已有会话可能保留原选择。
 
 ## 失败、回滚与恢复
 

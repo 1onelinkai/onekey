@@ -33,3 +33,31 @@ test('Gemini native models paginate, filter generation models and keep API Key o
   await assert.rejects(fetchProviderModels(provider, async () => ({ ok: true, json: async () => ({ data: [] }) })), /无效/);
   await assert.rejects(fetchProviderModels(provider, async () => ({ ok: true, json: async () => ({ models: [], nextPageToken: 'repeated' }) })), /游标/);
 });
+
+test('model discovery retains explicit image metadata and distinguishes unknown from false', async () => {
+  const models = await fetchProviderModels({ baseURL: 'https://example.com', protocol: 'openai', apiKey: 'secret' }, async () => ({ ok: true, json: async () => ({ data: [
+    { id: 'vision', modalities: { input: ['text', 'image'] } },
+    { id: 'text', input_modalities: ['text'] },
+    { id: 'override', supportsImages: false, input: ['text', 'image'] },
+    { id: 'unknown' },
+  ] }) }));
+  assert.deepEqual(models.map(m => m.supportsImages), [true, false, false, undefined]);
+});
+
+
+test('discovery preserves complete declared model metadata without guessing from ID', async () => {
+  const [model, unknown] = await fetchProviderModels({ baseURL: 'https://example.com', protocol: 'openai', apiKey: 'secret' }, async () => ({ ok: true, json: async () => ({ data: [
+    { id: 'multimodal', context_window: 262144, max_output_tokens: 32768, reasoning: true, tool_call: false, cost: { input: 1, output: 3, cache_read: 0.1 }, modalities: { input: ['text', 'image', 'pdf', 'audio', 'video'], output: ['text', 'audio'] }, supported_reasoning_levels: [{ effort: 'none' }, { effort: 'high' }], supports_parallel_tool_calls: false },
+    { id: 'unknown' }
+  ] }) }));
+  assert.equal(model.contextWindow, 262144);
+  assert.equal(model.maxTokens, 32768);
+  assert.deepEqual(model.cost, { input: 1, output: 3, cacheRead: 0.1 });
+  assert.equal(model.supportsReasoning, true);
+  assert.equal(model.supportsTools, false);
+  assert.deepEqual(model.inputModalities, ['text', 'image', 'pdf', 'audio', 'video']);
+  assert.deepEqual(model.outputModalities, ['text', 'audio']);
+  assert.deepEqual(model.reasoningLevels, ['none', 'high']);
+  assert.equal(model.supportsParallelToolCalls, false);
+  assert.deepEqual(unknown, { id: 'unknown', name: 'unknown' });
+});
