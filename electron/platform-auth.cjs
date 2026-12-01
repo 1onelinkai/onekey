@@ -1,9 +1,9 @@
 const { createCipheriv, randomBytes } = require('node:crypto');
-const WEBSITE = 'https://dev.wanlian.cloud';
-const API = 'https://api-dev.wanlian.cloud';
+const WEBSITE = 'https://scenic.wanlian.cloud';
+const API = 'https://scenic.wanlian.cloud';
 const CLIENT_NAME = 'onekey';
-// Public authorization transport configuration used by dev.wanlian.cloud's
-// /authorize page (main-hvTY8s5H.js, checked 2026-11-25). This is not a token
+// Public authorization transport configuration for the platform's /authorize page.
+// This is not a token
 // signing secret; the website still requires user login and consent.
 const AUTHORIZATION_KEY = 'c233ec6473e7e22bdc222e6af036f462';
 

@@ -1,6 +1,6 @@
 const MODEL_CATALOG_PATH = '/v1/public/models/grouped-by-month';
 
-async function fetchModelCatalog({ fetcher = fetch, baseURL = 'https://api-dev.wanlian.cloud' } = {}) {
+async function fetchModelCatalog({ fetcher = fetch, baseURL = 'https://scenic.wanlian.cloud' } = {}) {
   const response = await fetcher(baseURL + MODEL_CATALOG_PATH, {
     redirect: 'error', signal: AbortSignal.timeout(8000),
   });

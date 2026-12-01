@@ -3,6 +3,11 @@ const assert = require('node:assert/strict');
 const { createDecipheriv, webcrypto } = require('node:crypto');
 const { WEBSITE, API, CLIENT_NAME, authorizationURL, registerClient } = require('./platform-auth.cjs');
 
+test('website and platform API use the current scenic environment', () => {
+  assert.equal(WEBSITE, 'https://scenic.wanlian.cloud');
+  assert.equal(API, WEBSITE);
+});
+
 test('authorization URL carries desktop identity in the documented AES-GCM format', async () => {
   const keyString = 'test-router-key';
   const callback = WEBSITE + '/onekey/callback?state=test-state';

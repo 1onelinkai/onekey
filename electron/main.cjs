@@ -123,7 +123,7 @@ function openExternal(url) {
     const parsed = new URL(url);
     if (
       parsed.protocol === "https:" &&
-      ["dev.wanlian.cloud", "zed.dev", "code.visualstudio.com", "zcode.z.ai", "www.workbuddy.cn", "www.deepseek.com", "git-scm.com", "github.com", "claude.ai", "claude.com"].includes(parsed.hostname)
+      ["scenic.wanlian.cloud", "zed.dev", "code.visualstudio.com", "zcode.z.ai", "www.workbuddy.cn", "www.deepseek.com", "git-scm.com", "github.com", "claude.ai", "claude.com"].includes(parsed.hostname)
     ) {
       shell.openExternal(parsed.href).catch(console.error);
     }

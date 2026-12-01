@@ -6,7 +6,7 @@
 
 One Key 使用 `onekey` 客户端身份。登录前调用 `/sso/client/register`，首次注册或业务码 362（已存在）均继续；注册失败时明确报错。
 
-登录窗口打开 `https://dev.wanlian.cloud/authorize?enc=…`。授权数据携带 `clientType: client`、`clientName: onekey`、显示名 One Key 和时间戳，并按网站公开的 AES-256-GCM 格式编码。该配置用于传递授权数据，不能签发 token，也不能绕过登录和用户授权。
+登录窗口打开 `https://scenic.wanlian.cloud/authorize?enc=…`。授权数据携带 `clientType: client`、`clientName: onekey`、显示名 One Key 和时间戳，并按网站公开的 AES-256-GCM 格式编码。该配置用于传递授权数据，不能签发 token，也不能绕过登录和用户授权。
 
 当前网站先完成 router 网页登录，用户确认 One Key 授权后换取 onekey token，并跳转到 `/studio/login/success`。桌面端等待这一步，核对本次随机 callback 标识后才验证和保存 token；普通网页登录返回的 router token 不再作为桌面会话导入。每次登录使用新的 callback，支持网站路由跳转和协议 iframe 回调，不唤起额外应用。
 
@@ -14,7 +14,7 @@ One Key 使用 `onekey` 客户端身份。登录前调用 `/sso/client/register`
 
 ## API 的通用行为
 
-平台请求发往 `https://api-dev.wanlian.cloud`，默认 JSON POST，部分端点 GET。设置 `Cache-Control: no-store`、客户端来源和环境头，并在认证请求附 Bearer token 与用户标识。
+平台请求发往 `https://scenic.wanlian.cloud`，默认 JSON POST，部分端点 GET。设置 `Cache-Control: no-store`、客户端来源和环境头，并在认证请求附 Bearer token 与用户标识。
 
 每次请求超时 30 秒，禁止重定向。接受响应业务 code 为 0 或 200；HTTP 401 可刷新 token 并重试一次。接口字段映射以当前实现为准，平台后端变化可能造成列表或统计读取失败。
 

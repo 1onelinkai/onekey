@@ -618,7 +618,7 @@ export default function DesktopApp() {
         <div className="sidebar-bottom">
           <a
             className="nav-item"
-            href="https://dev.wanlian.cloud"
+            href="https://scenic.wanlian.cloud"
             target="_blank"
             rel="noreferrer"
           >
