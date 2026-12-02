@@ -237,3 +237,19 @@ test('unknown login client identity is rejected before sending credentials', asy
   const service = createLivePlatform({ fetcher: async () => assert.fail('must not call API') });
   await assert.rejects(service.acceptSession({ accessToken: 'access', clientType: 'unknown' }), /客户端标识/);
 });
+
+for (const mode of ['manual', 'refresh-failed', 'no-refresh']) test('logout immediately publishes cleared account status: ' + mode, async () => {
+  const statuses = [];
+  let cleared = false;
+  const platform = createLivePlatform({
+    sessionStore: { load: () => ({ accessToken: 'old', refreshToken: mode === 'no-refresh' ? '' : 'refresh', user: { userId: 7 } }), clear: () => { cleared = true; } },
+    onAuthStatus: status => statuses.push(status),
+    fetcher: async () => ({ ok: false, status: 401 }),
+  });
+  assert.equal((await platform.status()).authenticated, true);
+  if (mode === 'manual') await platform.logout();
+  else await assert.rejects(platform.orgs());
+  assert.deepEqual(statuses, [{ authenticated: false, demo: false, user: null }]);
+  assert.equal(cleared, true);
+  assert.equal((await platform.status()).authenticated, false);
+});

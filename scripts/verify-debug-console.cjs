@@ -51,6 +51,25 @@ async function check() {
   item.click(item, window);
   await until(() => contents.isDevToolsOpened());
   console.log('PASS: native menu reopens DevTools');
+  const messages = [];
+  const listener = details => messages.push(details.message);
+  contents.on('console-message', listener);
+  const server = require('node:http').createServer((_request, response) => {
+    response.setHeader('content-type', 'application/json');
+    response.end(JSON.stringify({ code: 200, data: { access_token: 'synthetic-secret' } }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/diagnostic?token=synthetic-secret`);
+    await response.json();
+    await until(() => messages.some(message => message?.includes('[HTTP]')));
+    assert.ok(!messages.some(message => message?.includes('synthetic-secret')));
+    console.log('PASS: main-process request reaches renderer Console with credentials removed');
+  } finally {
+    contents.removeListener('console-message', listener);
+    await new Promise(resolve => server.close(resolve));
+  }
+
   contents.closeDevTools();
   await until(() => !contents.isDevToolsOpened());
   window.focus(); contents.focus(); key();

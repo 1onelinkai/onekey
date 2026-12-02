@@ -1,7 +1,7 @@
 {
   "name": "onekey",
   "private": true,
-  "version": "0.3.2",
+  "version": "0.1.1",
   "type": "module",
   "main": "electron/main.cjs",
   "description": "Unified desktop manager for AI coding tools and model configuration",
@@ -106,7 +106,10 @@
       }
     ],
     "nsis": {
-      "deleteAppDataOnUninstall": false
+      "deleteAppDataOnUninstall": false,
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true
     }
   }
 }

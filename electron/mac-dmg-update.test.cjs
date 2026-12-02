@@ -28,7 +28,7 @@ async function conversionFixture(t, { id = APP_ID, version = '0.4.0', arch = 'ar
   const prepare = () => prepareDmgUpdate({ dmgFile: '/download/OneLinkAI.dmg', version: '0.4.0', arch: 'arm64', tempDir, run });
   return { prepare, calls, tempDir };
 }
-test('DMG conversion mounts read-only, verifies app identity, version, architecture and signing team, then detaches', async t => {
+test('DMG conversion mounts read-only, verifies app identity, architecture and signing team, then detaches', async t => {
   const fixture = await conversionFixture(t);
   const result = await fixture.prepare();
   assert.equal(await fs.readFile(result.zipFile, 'utf8'), 'local signed app zip');
@@ -41,9 +41,15 @@ test('DMG conversion mounts read-only, verifies app identity, version, architect
   await result.cleanup();
   assert.deepEqual(await fs.readdir(fixture.tempDir), []);
 });
+test('DMG conversion accepts a bundle version different from release metadata', async t => {
+  const fixture = await conversionFixture(t, { version: '0.3.9' });
+  const result = await fixture.prepare();
+  assert.equal(await fs.readFile(result.zipFile, 'utf8'), 'local signed app zip');
+  assert.ok(fixture.calls.some(([file]) => file.endsWith('/codesign')));
+  await result.cleanup();
+});
 for (const [name, options, pattern] of [
   ['different app', { id: 'com.other.app' }, /应用标识/],
-  ['wrong version', { version: '0.3.9' }, /应用版本/],
   ['wrong architecture', { arch: 'x86_64' }, /当前架构/],
   ['invalid signature', { signatureError: true }, /invalid signature/],
   ['ambiguous payload', { extraApp: true }, /唯一/],

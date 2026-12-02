@@ -2,7 +2,7 @@ const { directLoginReadyScript } = require('./platform-login-ready.cjs');
 const { randomBytes } = require('node:crypto');
 const { WEBSITE, CLIENT_NAME, authorizationURL, registerClient, AUTHORIZATION_KEY } = require('./platform-auth.cjs');
 
-function createPlatformLogin({ BrowserWindow, session, platform, fetcher = fetch, authorizationKey = AUTHORIZATION_KEY }) {
+function createPlatformLogin({ BrowserWindow, session, platform, fetcher = fetch, authorizationKey = AUTHORIZATION_KEY, requestLogger }) {
   let loginWindow;
   let pending;
   const allowedHosts = new Set([new URL(WEBSITE).hostname, 'open.weixin.qq.com', 'open.work.weixin.qq.com', 'graph.qq.com', 'github.com', 'accounts.google.com']);
@@ -11,6 +11,7 @@ function createPlatformLogin({ BrowserWindow, session, platform, fetcher = fetch
     if (pending) { loginWindow?.show(); return pending; }
     pending = new Promise((resolve, reject) => {
       const authSession = session.fromPartition('onelink-login');
+      requestLogger?.observeSession(authSession);
       authSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
       authSession.setPermissionCheckHandler(() => false);
       const window = new BrowserWindow({ width: 1000, height: 780, parent, title: '登录 OneLinkAI', webPreferences: {

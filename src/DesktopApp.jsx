@@ -255,11 +255,28 @@ export default function DesktopApp() {
     }, 300);
     return () => { active = false; clearTimeout(timer); };
   }, [modal?.type, activeKey, searchQuery]);
+  const authId = useRef(0);
+  function clearAccount() {
+    ++authId.current; ++orgId.current; ++loadId.current;
+    setLogged(false); setAccount(null); setOrganizations([]); setOrg('');
+    setKeys([]); setWallet(null); setActiveKey(''); setModels([]);
+    setModelsLoading(false); setModelError(''); setModelSearch(null);
+    setModal(null); setLogDetail(null); setPlan(null); setResult(null); setTested(false);
+    setRequestSummary(null); setRequests({ connected: false, items: [], total: null });
+    setRequestOptions({ models: [], suppliers: [], types: [] });
+    setRequestOptionsError(''); setRequestError(''); setRequestLoading(false);
+  }
+  useEffect(() => api?.onAuthStatus?.(status => {
+    if (!status.authenticated) clearAccount();
+  }), []);
   async function acceptAccount(status) {
+    if (!status.authenticated) { clearAccount(); return; }
+    const attempt = ++authId.current;
     setAccount(status);
     setLogged(!!status.authenticated);
     if (status.authenticated) {
       const list = await invoke("organizations");
+      if (attempt !== authId.current) return;
       setOrganizations(list);
       setOrg(list[0]?.id || "");
       setLogged(true);
@@ -633,10 +650,9 @@ export default function DesktopApp() {
                 <strong>{account?.user?.nickname || "已登录"}</strong>
                 <small>{account?.demo ? "本地体验账号" : "OneLinkAI 账号"}</small>
               </span>
-              <button className="icon-button" title="退出登录" onClick={() => run("logout", async () => {
-              await invoke("logout"); ++orgId.current; ++loadId.current;
-              setLogged(false); setAccount(null); setOrganizations([]); setOrg(""); setKeys([]); setModal(null);
-              setRequests({ connected: false, items: [], total: null });
+              <button className="icon-button" title="退出登录" aria-label="退出登录" onClick={() => run("logout", async () => {
+              clearAccount();
+              await invoke("logout");
               })}><LogOut size={14} /></button>
             </> : api && <button className="text-button login-account-button" title="登录 OneLinkAI 账号" aria-label="登录 OneLinkAI 账号" onClick={() => run("login", async () => acceptAccount(await invoke("login")))}><LogIn size={15} /><span>登录 OneLinkAI 账号</span></button>}
           </div>

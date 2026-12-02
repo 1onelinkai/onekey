@@ -59,3 +59,9 @@ Key 列表通过 key metadata 转换停用、到期、预算和状态标签。�
 如果 BYOK 指向独立服务商，实际 Agent 请求由该服务商处理，OneLinkAI 平台页自然不拥有它的日志和账单。若用户自己把 BYOK 地址指到 OneLinkAI 平台，则按该地址与 Key 的真实平台行为决定是否产生记录，不按“来源按钮”魔法区分。
 
 来源：`electron/platform-live.cjs` 的 `wallet/list/get/models/requests/requestOptions/requestDetail`。
+
+## 接口调试日志
+
+主进程请求会记录时间、请求地址、方法、HTTP 状态、耗时和网络错误，JSON 解析后记录业务 code 与数据类型。登录窗口记录网络请求元信息；更新模块日志也汇入此入口。不保存认证请求头、原始响应正文或聊天内容，请求参数只保留分页和客户端类型等允许字段，其他字段与 URL 中敏感查询值脱敏。
+
+按 Ctrl+H 打开 Console，筛选 `[HTTP]`；每次打开会补显最近 200 条记录。调试菜单中的“打开接口日志文件”定位应用日志目录下的 `requests.log`，单文件约 2 MB 后轮转，保留两个历史文件。文件写入失败不阻断请求。此日志记录 One Key 自身的请求，不包含独立 Agent 进程的全部网络调用。

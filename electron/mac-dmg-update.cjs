@@ -27,7 +27,8 @@ async function prepareDmgUpdate({ dmgFile, version, arch = process.arch, tempDir
     const plist = path.join(application, 'Contents/Info.plist');
     const readPlist = async key => (await run('/usr/libexec/PlistBuddy', ['-c', `Print :${key}`, plist], { timeout: 10000 })).stdout.trim();
     if (await readPlist('CFBundleIdentifier') !== APP_ID) throw new Error('DMG 内应用标识与 OneLinkAI 不一致');
-    if (await readPlist('CFBundleShortVersionString') !== version) throw new Error('DMG 内应用版本与更新信息不一致');
+    // Release metadata controls update discovery; allow a different bundle version.
+    // Identity, architecture, signing team and download integrity are still verified.
     const executable = await readPlist('CFBundleExecutable');
     if (!executable || path.basename(executable) !== executable || executable.includes('\\') || executable === '..') throw new Error('应用可执行文件路径无效');
     const binary = await fs.realpath(path.join(application, 'Contents/MacOS', executable));

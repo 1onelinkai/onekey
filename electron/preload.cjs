@@ -46,9 +46,21 @@ contextBridge.exposeInMainWorld("onelinkDesktop", {
   requests: (query) => ipcRenderer.invoke("onelink:requests", query),
   requestOptions: (query) => ipcRenderer.invoke("onelink:request-options", query),
   requestDetail: (query) => ipcRenderer.invoke("onelink:request-detail", query),
+  onAuthStatus: callback => {
+    const listener = (_event, status) => callback(status);
+    ipcRenderer.on('onelink:auth-status-changed', listener);
+    return () => ipcRenderer.removeListener('onelink:auth-status-changed', listener);
+  },
   onScan: (callback) => {
     const listener = () => callback();
     ipcRenderer.on("onelink:scan", listener);
     return () => ipcRenderer.removeListener("onelink:scan", listener);
   },
+});
+
+// Print in the renderer Console so Ctrl+H exposes main-process diagnostics.
+ipcRenderer.on('onelink:request-log', (_event, entry) => console.info('[HTTP]', entry));
+ipcRenderer.on('onelink:request-log-history', (_event, entries) => {
+  console.info('[HTTP] 最近的接口日志');
+  for (const entry of entries) console.info('[HTTP]', entry);
 });

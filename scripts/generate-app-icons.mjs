@@ -34,7 +34,9 @@ try {
   const transparentIcon = path.join(processedDir, "icon.png");
   const macIcon = path.join(processedDir, "mac-icon.png");
   const platformIcon = path.join(processedDir, "platform-icon.png");
-  await copyFile(platformIcon, path.join(buildDir, "icon.png"));
+  const windowsIcon = path.join(processedDir, "windows-icon.png");
+  await copyFile(windowsIcon, path.join(iconDir, "windows-icon.png"));
+  await copyFile(windowsIcon, path.join(buildDir, "icon.png"));
   await copyFile(transparentIcon, path.join(iconDir, "icon.png"));
   await copyFile(path.join(processedDir, "brand-symbol.png"), path.join(brandDir, "onelink-symbol.png"));
   await copyFile(path.join(processedDir, "brand-wordmark.png"), path.join(brandDir, "onelink-wordmark.png"));
@@ -59,7 +61,7 @@ try {
   const icoSizes = [16, 24, 32, 48, 64, 128, 256];
   const frames = await Promise.all(icoSizes.map(async (size) => {
     const file = path.join(tempDir, `ico-${size}.png`);
-    await resize(platformIcon, size, file);
+    await resize(windowsIcon, size, file);
     return readFile(file);
   }));
   let offset = 6 + icoSizes.length * 16;

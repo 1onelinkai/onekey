@@ -44,6 +44,8 @@ const entryUrl =
   developmentUrl ||
   pathToFileURL(path.join(__dirname, "../dist/index.html")).href;
 let mainWindow;
+let requestLogger;
+let requestLogFile;
 let tray;
 let quitting = false;
 let dockIconApplied = false;
@@ -58,6 +60,7 @@ function showWindow() {
 function openDebugConsole() {
   if (!mainWindow || mainWindow.isDestroyed()) showWindow();
   const contents = mainWindow?.webContents;
+  if (contents && !contents.isDestroyed()) contents.send('onelink:request-log-history', requestLogger?.recent() || []);
   if (!contents || contents.isDestroyed()) return;
   const showConsole = () => {
     const devtools = contents.isDestroyed() ? null : contents.devToolsWebContents;
@@ -77,7 +80,8 @@ function createDebugMenu() {
   ]);
   menu.append(new MenuItem({
     label: "调试",
-    submenu: [{ id: "open-debug-console", label: "打开调试控制台", accelerator: "Control+H", click: openDebugConsole }],
+    submenu: [{ id: "open-debug-console", label: "打开调试控制台", accelerator: "Control+H", click: openDebugConsole },
+      { label: "打开接口日志文件", click: () => { if (requestLogFile) shell.showItemInFolder(requestLogFile); } }],
   }));
   Menu.setApplicationMenu(menu);
 }
@@ -735,12 +739,26 @@ app.whenReady().then(async () => {
     app.exit(2);
     return;
   }
+  requestLogFile = path.join(app.getPath('logs'), 'requests.log');
+  requestLogger = require('./request-logger.cjs').createRequestLogger(requestLogFile, {
+    publish: entry => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('onelink:request-log', entry); },
+  });
+  globalThis.fetch = requestLogger.wrap(globalThis.fetch.bind(globalThis));
+  const loggedNetFetch = requestLogger.wrap((url, options) => net.fetch(url, options));
   const softwareUpdatesEnabled = app.isPackaged && !smokeTest && !flowTest &&
     (process.platform !== 'linux' || !!process.env.APPIMAGE);
   const softwareUpdater = !softwareUpdatesEnabled ? null : process.platform === 'darwin'
     ? new (require('./mac-dmg-update.cjs').createMacDmgUpdaterClass())()
     : require('electron-updater').autoUpdater;
   const updateLogger = require('./update-logger.cjs').createUpdateLogger(path.join(app.getPath('logs'), 'software-updates.log'));
+  for (const level of ['info', 'warn', 'error', 'debug']) {
+    const write = updateLogger[level];
+    updateLogger[level] = (...args) => {
+      const message = require('./request-logger.cjs').safeText(require('node:util').format(...args));
+      write(message);
+      requestLogger.record({ phase: 'update', level, message });
+    };
+  }
   const softwareUpdates = require('./software-updates.cjs').createSoftwareUpdates({
     updater: softwareUpdater,
     logger: updateLogger,
@@ -863,14 +881,14 @@ app.whenReady().then(async () => {
   });
   const keyStore = flowTest ? createPlatformService({
     modelEndpoint: flowTest ? 'http://127.0.0.1:' + modelServer.address().port : undefined,
-  }) : createLivePlatform({ sessionStore: require('./session-store.cjs').createSessionStore(path.join(app.getPath('userData'), 'platform')) });
+  }) : createLivePlatform({ onAuthStatus: status => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('onelink:auth-status-changed', status); }, sessionStore: require('./session-store.cjs').createSessionStore(path.join(app.getPath('userData'), 'platform')) });
   const localProviders = flowTest ? createLocalProviderStore()
     : createPersistentLocalProviderStore(path.join(app.getPath('userData'), 'local-providers'));
-  const platformLogin = createPlatformLogin({ BrowserWindow, session, platform: keyStore, fetcher: (url, options) => net.fetch(url, options) });
+  const platformLogin = createPlatformLogin({ BrowserWindow, session, requestLogger, platform: keyStore, fetcher: loggedNetFetch });
   const demoStatus = { authenticated: true, demo: true, user: { nickname: 'Demo 工作空间' } };
   const { createProxyBridge } = require('./install-network.cjs');
   const installer = createInstaller({ detect: () => agents.detect(),
-    fetcher: (url, options) => net.fetch(url, options),
+    fetcher: loggedNetFetch,
     resolveEnvironment: async () => createProxyBridge(await session.defaultSession.resolveProxy('https://github.com')),
   });
   const uninstaller = createUninstaller({ detect: () => agents.detect(), trashItem: value => shell.trashItem(value),
@@ -879,7 +897,7 @@ app.whenReady().then(async () => {
   const updates = require('./agent-updates.cjs').createAgentUpdates({ detect: () => agents.detect(), installer,
     uninstallPlan: (client, item) => item ? uninstaller.describe(item) : uninstaller.plan(client), fetcher: (url, options) => {
       if (flowTest) return Promise.reject(new Error('流程测试：版本服务暂时不可用'));
-      return net.fetch(url, options);
+      return loggedNetFetch(url, options);
     } });
   const withKey = async (input) => {
     if (input?.providerId) {

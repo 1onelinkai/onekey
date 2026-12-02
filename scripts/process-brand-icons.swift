@@ -176,6 +176,19 @@ let platformIcon = render(
   darkBackground: true
 )
 try save(platformIcon, to: output.appendingPathComponent("platform-icon.png"))
+// Windows desktop/taskbar icons need a larger mark than the shared Linux tile.
+let windowsIcon = render(
+  symbol,
+  crop: symbolBounds,
+  width: 1024,
+  height: 1024,
+  destination: CGRect(x: 112, y: 112, width: 800, height: 800),
+  backgroundRect: CGRect(x: 32, y: 32, width: 960, height: 960),
+  rounded: 172,
+  darkBackground: true
+)
+try save(windowsIcon, to: output.appendingPathComponent("windows-icon.png"))
+
 try save(
   render(symbol, crop: symbolBounds, width: 32, height: 32, destination: CGRect(x: 2, y: 2, width: 28, height: 28), background: NSColor(calibratedRed: 0.93, green: 0.94, blue: 0.97, alpha: 1), rounded: 7, darkBackground: true),
   to: output.appendingPathComponent("favicon-32.png")

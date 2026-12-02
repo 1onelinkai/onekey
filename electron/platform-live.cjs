@@ -6,7 +6,7 @@ function logFields(record) {
   return Object.fromEntries(requestFields.map(([key]) => [key, record[key] ?? null]));
 }
 
-function createLivePlatform({ fetcher = fetch, sessionStore } = {}) {
+function createLivePlatform({ fetcher = fetch, sessionStore, onAuthStatus = () => {} } = {}) {
   let auth;
   let loaded = false;
   let refreshTask;
@@ -49,8 +49,8 @@ function createLivePlatform({ fetcher = fetch, sessionStore } = {}) {
     if (refreshTask) return refreshTask;
     const current = generation;
     refreshTask = (async () => {
-      if (!auth?.refreshToken) throw new Error('登录已过期，请重新登录');
       try {
+        if (!auth?.refreshToken) throw new Error('登录已过期，请重新登录');
         const data = await call('/sso/client/refreshToken', { anonymous: true, retry: false, body: { clientType: auth.clientType || 'router', refreshToken: auth.refreshToken } });
         if (!data?.access_token || current !== generation) throw new Error('登录状态已变更，请重新登录');
         await save({ ...auth, accessToken: data.access_token, refreshToken: data.refresh_token || auth.refreshToken });
@@ -81,6 +81,7 @@ function createLivePlatform({ fetcher = fetch, sessionStore } = {}) {
     generation++;
     auth = null;
     loaded = true;
+    onAuthStatus({ authenticated: false, demo: false, user: null });
     sessionStore?.clear();
     keys.clear();
     organizations = [];
