@@ -1,3 +1,4 @@
+const { directLoginReadyScript } = require('./platform-login-ready.cjs');
 const { randomBytes } = require('node:crypto');
 const { WEBSITE, CLIENT_NAME, authorizationURL, registerClient, AUTHORIZATION_KEY } = require('./platform-auth.cjs');
 
@@ -16,9 +17,10 @@ function createPlatformLogin({ BrowserWindow, session, platform, fetcher = fetch
         session: authSession, nodeIntegration: false, contextIsolation: true, sandbox: true,
       } });
       loginWindow = window;
-      // The deployed client flow treats callback as a protocol name. A fresh name binds
-      // both the success page and any iframe callback to this particular login attempt.
-      const callback = 'onekey-login-' + randomBytes(16).toString('hex');
+      // Direct login supports an HTTPS return URL. Capture its navigation before it
+      // leaves the window, avoiding SPA success-page and custom-protocol handoffs.
+      const callbackState = randomBytes(32).toString('hex');
+      const callback = WEBSITE + '/onekey/callback?state=' + callbackState;
       let settled = false;
       let importing = false;
       const fail = error => {
@@ -32,6 +34,7 @@ function createPlatformLogin({ BrowserWindow, session, platform, fetcher = fetch
         if (params.get('unauthorized') === 'true') { fail(new Error('已取消登录授权')); return; }
         if (!params.get('access_token')) {
           if (params.has('openId') || params.has('secret')) fail(new Error('onekey 尚未配置为平台内部客户端，请联系平台管理员检查客户端注册信息'));
+          else fail(new Error('登录回调未返回 access_token，请重新登录'));
           return;
         }
         importing = true;
@@ -52,7 +55,7 @@ function createPlatformLogin({ BrowserWindow, session, platform, fetcher = fetch
         let parsed;
         try { parsed = new URL(url); } catch { return false; }
         const params = parsed.searchParams;
-        const localCallback = parsed.protocol === callback + ':' && parsed.hostname === 'open';
+        const localCallback = parsed.origin === WEBSITE && parsed.pathname === '/onekey/callback' && params.get('state') === callbackState;
         const successPage = parsed.origin === WEBSITE && parsed.pathname === '/studio/login/success' && params.get('callback') === callback;
         const cancelPage = parsed.origin === WEBSITE && parsed.pathname === '/studio/login/cancel' && params.get('callback') === callback;
         if (!localCallback && !successPage && !cancelPage) return false;
@@ -64,31 +67,46 @@ function createPlatformLogin({ BrowserWindow, session, platform, fetcher = fetch
         void complete(params);
         return true;
       }
+      const isCallbackRoute = url => {
+        try { const parsed = new URL(url); return parsed.origin === WEBSITE && parsed.pathname === '/onekey/callback'; } catch { return false; }
+      };
       const navigate = (event, url) => {
-        if (receive(url) || !allowed(url)) event.preventDefault();
+        if (receive(url) || isCallbackRoute(url) || !allowed(url)) event.preventDefault();
       };
       window.webContents.setWindowOpenHandler(({ url }) => {
-        if (!receive(url) && allowed(url)) window.loadURL(url).catch(() => {});
+        if (!receive(url) && !isCallbackRoute(url) && allowed(url)) window.loadURL(url).catch(() => {});
         return { action: 'deny' };
       });
       window.webContents.on('will-navigate', navigate);
       window.webContents.on('will-redirect', navigate);
       window.webContents.on('will-frame-navigate', (event, details) => {
         const url = typeof details === 'string' ? details : (details?.url || event.url);
-        if (receive(url)) event.preventDefault();
+        if (receive(url) || isCallbackRoute(url)) event.preventDefault();
       });
       // React Router can change the success URL without a network navigation.
       window.webContents.on('did-navigate', (_event, url) => receive(url));
       window.webContents.on('did-navigate-in-page', (_event, url, isMainFrame) => { if (isMainFrame !== false) receive(url); });
+      // The deployed direct OAuth branch saves the user and token but omits
+      // user-login-success, leaving QuickLogin in its loading state. Restore
+      // that UI event only; the user still confirms consent on the website.
+      window.webContents.on('dom-ready', () => {
+        if (settled || !allowed(window.webContents.getURL())) return;
+        void window.webContents.executeJavaScript(directLoginReadyScript(WEBSITE, callback))
+          .catch(() => {}); // Navigation can destroy the old execution context.
+      });
       window.webContents.on('will-attach-webview', event => event.preventDefault());
       window.on('closed', () => {
         if (loginWindow === window) loginWindow = null;
         if (!settled) { settled = true; reject(new Error('已取消登录')); }
       });
-      // Never import the intermediate router token; the authorization page swaps it
-      // for the registered onekey client only after the user approves access.
+      // Import only the attempt-bound callback after the website completes consent.
+      // Ordinary website login URLs and intermediate router tokens are ignored.
       Promise.resolve().then(async () => {
         const url = authorizationURL(authorizationKey, callback);
+        // A cached router login has no direct onekey token. Start a fresh direct
+        // authorization rather than sending that stale session to quickLogin.
+        await authSession.clearStorageData();
+        if (settled) return;
         await registerClient(fetcher);
         if (!settled) await window.loadURL(url);
       }).catch(error => fail(new Error('登录授权初始化失败：' + error.message)));

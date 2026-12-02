@@ -6,11 +6,15 @@
 
 One Key 使用 `onekey` 客户端身份。登录前调用 `/sso/client/register`，首次注册或业务码 362（已存在）均继续；注册失败时明确报错。
 
-登录窗口打开 `https://scenic.wanlian.cloud/authorize?enc=…`。授权数据携带 `clientType: client`、`clientName: onekey`、显示名 One Key 和时间戳，并按网站公开的 AES-256-GCM 格式编码。该配置用于传递授权数据，不能签发 token，也不能绕过登录和用户授权。
+登录窗口打开 `https://scenic.wanlian.cloud/authorize?enc=…`。授权数据携带 `clientType: web`（HTTPS 回调传输模式）、`clientName: onekey`、显示名 One Key 和时间戳，并按网站公开的 AES-256-GCM 格式编码。该配置用于传递授权数据，不能签发 token，也不能绕过登录和用户授权。
 
-当前网站先完成 router 网页登录，用户确认 One Key 授权后换取 onekey token，并跳转到 `/studio/login/success`。桌面端等待这一步，核对本次随机 callback 标识后才验证和保存 token；普通网页登录返回的 router token 不再作为桌面会话导入。每次登录使用新的 callback，支持网站路由跳转和协议 iframe 回调，不唤起额外应用。
+授权数据同时携带 `loginMode: "direct"`，使用 Router 0.1.8.1 的直接登录方案；`authScopes` 设置为 `{ "profile": true, "phone": true, "realName": false }`，申请昵称、头像和手机号，不申请真实姓名。该方案按接口说明仅用于开发和测试环境。
+
+direct 模式以 onekey 客户端直接登录；旧 swap 模式先完成 router 网页登录，再换取 onekey token。直接登录完成授权后，网站将 onekey token 附到本次专属的 HTTPS callback；桌面端在导航发出前截获它，核对域名、路径和随机 state 后才验证和保存 token。网站传输模式为 web，后端客户端身份仍为 onekey；普通网页登录返回的 router token 不作为桌面会话导入。每次登录前清理隔离登录窗口的旧网站会话，防止已有 router 会话跳过 direct 登录但没有 onekey token。每次登录生成新的 256 位 state，并兼容绑定 callback 的旧成功页面；不依赖自定义协议 iframe 唤起应用。
 
 验证用户信息及刷新令牌沿用会话的 `onekey` 身份。旧会话没有此字段时仍按 router 处理，需要退出再登录才能切换身份。授权完成只关闭登录窗口并将主窗口置前。客户端注册为外部应用、拒绝授权、注册失败及会话校验失败均有明确提示。
+
+针对授权网页 direct OAuth 分支漏发登录完成事件导致的持续加载，登录窗口在本次 onekey 授权上下文、专属令牌及用户信息均就绪后补发网页完成事件，恢复授权确认界面。仍由用户点击授权后返回令牌，不从网页中提前导入会话。
 
 登录网页与 API 分开部署：`scenic.wanlian.cloud` 为静态网站，接口由 `api-test.wanlian.cloud` 提供。不能把 API 请求直接发到静态网站域名。
 

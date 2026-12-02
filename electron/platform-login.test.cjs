@@ -9,6 +9,7 @@ const tick = () => new Promise(resolve => setImmediate(resolve));
 function harness({ registerCode = 362, accept, fetcher } = {}) {
   const windows = [], candidates = [], actions = [], requests = [];
   let callback;
+  let storageClears = 0;
   class Window extends EventEmitter {
     constructor() {
       super(); windows.push(this);
@@ -21,10 +22,13 @@ function harness({ registerCode = 362, accept, fetcher } = {}) {
       const parsed = new URL(url);
       if (parsed.pathname !== '/authorize') return;
       assert.equal(requests.length, windows.length, 'register before opening each authorization');
+      assert.equal(storageClears, windows.length, 'discard old router sessions before each direct authorization');
       const [iv, tag, bytes] = parsed.searchParams.get('enc').split(':').map(value => Buffer.from(value, 'base64'));
       const decipher = createDecipheriv('aes-256-gcm', Buffer.from(AUTHORIZATION_KEY), iv); decipher.setAuthTag(tag);
       const data = JSON.parse(Buffer.concat([decipher.update(bytes), decipher.final()]).toString());
-      assert.equal(data.clientType, 'client'); assert.equal(data.clientName, 'onekey'); assert.equal(data.name, 'One Key');
+      assert.equal(data.clientType, 'web'); assert.equal(data.clientName, 'onekey'); assert.equal(data.name, 'One Key');
+      assert.equal(data.loginMode, 'direct');
+      assert.deepEqual(data.authScopes, { profile: true, phone: true, realName: false });
       assert.equal(data.url, WEBSITE); assert.ok(Math.abs(Date.now() - data.timestamp) < 5000);
       callback = data.callback;
     }
@@ -37,7 +41,7 @@ function harness({ registerCode = 362, accept, fetcher } = {}) {
     close: () => assert.fail('must not close main app'), destroy: () => assert.fail('must not destroy main app'),
   };
   const service = createPlatformLogin({ BrowserWindow: Window,
-    session: { fromPartition: () => ({ setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, async clearStorageData() {} }) },
+    session: { fromPartition: () => ({ setPermissionRequestHandler() {}, setPermissionCheckHandler() {}, async clearStorageData() { storageClears++; } }) },
     fetcher: fetcher || (async (url, options) => {
       requests.push(url); assert.equal(url, API + '/sso/client/register');
       assert.deepEqual(JSON.parse(options.body), { clientName: 'onekey' });
@@ -73,11 +77,35 @@ for (const event of ['will-redirect', 'did-navigate', 'did-navigate-in-page']) t
   h.navigate(h.success(), event); await login; assert.equal(h.candidates.length, 1);
 });
 
-test('custom protocol iframe is captured without launching another app', async () => {
+for (const event of ['will-navigate', 'will-redirect', 'did-navigate', 'did-navigate-in-page']) test('direct HTTPS callback is received through ' + event, async () => {
   const h = harness(); const login = h.service.login(h.parent); await tick();
-  let prevented = false;
-  h.windows[0].webContents.emit('will-frame-navigate', { url: h.callback + '://open?access_token=onekey-token&refresh_token=onekey-refresh', preventDefault() { prevented = true; } });
-  await login; assert.equal(prevented, true); assert.equal(h.candidates[0].clientType, 'onekey');
+  const callback = new URL(h.callback);
+  callback.searchParams.set('access_token', 'direct-onekey-token');
+  callback.searchParams.set('refresh_token', 'direct-onekey-refresh');
+  h.navigate(callback.href, event);
+  assert.deepEqual(await login, { authenticated: true });
+  assert.deepEqual(h.candidates, [{ accessToken: 'direct-onekey-token', refreshToken: 'direct-onekey-refresh', clientType: 'onekey' }]);
+});
+
+test('direct callback state and website origin must match the current attempt', async () => {
+  const h = harness(); const login = h.service.login(h.parent); await tick();
+  const callback = new URL(h.callback);
+  callback.searchParams.set('access_token', 'direct-onekey-token');
+  const wrongState = new URL(callback); wrongState.searchParams.set('state', 'different-attempt');
+  assert.equal(h.navigate(wrongState.href), true);
+  h.navigate(callback.href.replace(WEBSITE, 'https://untrusted.example'));
+  h.navigate(callback.href.replace('https:', 'http:'));
+  h.navigate(callback.href.replace('/onekey/callback', '/different/callback'));
+  assert.deepEqual(h.candidates, []);
+  h.navigate(callback.href); await login;
+});
+
+test('direct callback cancellation closes the window without importing a token', async () => {
+  const h = harness(); const login = h.service.login(h.parent);
+  const rejected = assert.rejects(login, /取消/); await tick();
+  const callback = new URL(h.callback); callback.searchParams.set('unauthorized', 'true');
+  h.navigate(callback.href); await rejected;
+  assert.deepEqual(h.candidates, []);
 });
 
 test('foreign origin, callback mismatch and ordinary tokens cannot complete desktop login', async () => {
@@ -124,4 +152,13 @@ test('closing during token validation does not refocus the app afterward', async
   const login = h.service.login(h.parent); const rejected = assert.rejects(login, /取消/); await tick();
   h.navigate(h.success()); h.windows[0].close(); await rejected;
   finish({ authenticated: true }); await tick(); assert.deepEqual(h.actions, []);
+});
+
+
+test('a terminal direct callback without a token fails explicitly instead of hanging', async () => {
+  const h = harness(); const login = h.service.login(h.parent);
+  const rejected = assert.rejects(login, /未返回 access_token/); await tick();
+  h.navigate(h.callback); await rejected;
+  assert.deepEqual(h.candidates, []);
+  assert.equal(h.windows[0].closed, true);
 });

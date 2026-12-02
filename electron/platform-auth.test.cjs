@@ -11,7 +11,7 @@ test('website and platform API use the current scenic environment', () => {
 
 test('authorization URL carries desktop identity in the documented AES-GCM format', async () => {
   const keyString = 'test-router-key';
-  const callback = WEBSITE + '/onekey/callback?state=test-state';
+  const callback = 'onekey-login-test-state';
   const url = new URL(authorizationURL(keyString, callback, 12345));
   assert.equal(url.origin, WEBSITE); assert.equal(url.pathname, '/authorize');
   const [iv, tag, ciphertext] = url.searchParams.get('enc').split(':').map(value => Buffer.from(value, 'base64'));
@@ -19,7 +19,8 @@ test('authorization URL carries desktop identity in the documented AES-GCM forma
   const keyBytes = Buffer.from(keyString.padEnd(32, '0'));
   const decipher = createDecipheriv('aes-256-gcm', keyBytes, iv); decipher.setAuthTag(tag);
   const text = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
-  assert.deepEqual(JSON.parse(text), { clientType: 'client', clientName: 'onekey', name: 'One Key', url: WEBSITE, callback, timestamp: 12345 });
+  assert.deepEqual(JSON.parse(text), { clientType: 'client', clientName: 'onekey', name: 'One Key', url: WEBSITE, callback, timestamp: 12345,
+    loginMode: 'direct', authScopes: { profile: true, phone: true, realName: false } });
   const browserKey = await webcrypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['decrypt']);
   const browserText = await webcrypto.subtle.decrypt({ name: 'AES-GCM', iv }, browserKey, Buffer.concat([ciphertext, tag]));
   assert.equal(Buffer.from(browserText).toString('utf8'), text);
@@ -43,4 +44,20 @@ for (const code of [200, 362, 363, 364]) test('client registration handles statu
 
 test('client registration reports HTTP errors', async () => {
   await assert.rejects(registerClient(async () => ({ ok: false, status: 503 })), /HTTP 503/);
+});
+
+
+test('HTTPS direct login returns the onekey token through a bound web callback', () => {
+  const callback = WEBSITE + '/onekey/callback?state=attempt-state';
+  const keyString = 'test-router-key';
+  const url = new URL(authorizationURL(keyString, callback, 12345));
+  const [iv, tag, ciphertext] = url.searchParams.get('enc').split(':').map(value => Buffer.from(value, 'base64'));
+  const decipher = createDecipheriv('aes-256-gcm', Buffer.from(keyString.padEnd(32, '0')), iv);
+  decipher.setAuthTag(tag);
+  const data = JSON.parse(Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString());
+  assert.equal(data.clientType, 'web');
+  assert.equal(data.clientName, 'onekey');
+  assert.equal(data.loginMode, 'direct');
+  assert.equal(data.callback, callback);
+  assert.deepEqual(data.authScopes, { profile: true, phone: true, realName: false });
 });

@@ -12,7 +12,9 @@ function authorizationURL(keyString, callback, timestamp = Date.now()) {
   if (typeof keyString !== 'string' || !keyString) throw new Error('尚未配置 Router 登录加密密钥');
   const key = Buffer.from(keyString.slice(0, 32).padEnd(32, '0'), 'utf8');
   if (key.length !== 32) throw new Error('Router 登录加密密钥必须能转换为 32 字节');
-  const data = { clientType: 'client', clientName: CLIENT_NAME, name: 'One Key', url: WEBSITE, callback, timestamp };
+  const clientType = callback.startsWith(WEBSITE + '/onekey/callback?') ? 'web' : 'client';
+  const data = { clientType, clientName: CLIENT_NAME, name: 'One Key', url: WEBSITE, callback, timestamp,
+    loginMode: 'direct', authScopes: { profile: true, phone: true, realName: false } };
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   const ciphertext = Buffer.concat([cipher.update(JSON.stringify(data), 'utf8'), cipher.final()]);
