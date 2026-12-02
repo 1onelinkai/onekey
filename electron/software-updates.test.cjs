@@ -153,13 +153,13 @@ test('DMG preparation remains busy until verified ZIP reaches the native bridge'
 });
 
 
-test('packaged software updates use scenic endpoints with the admin API prefix', () => {
+test('packaged software updates use the scenic environment backend with the admin API prefix', () => {
   const { DEFAULT_UPDATE_URL } = require('./software-updates.cjs');
   const config = require('../build/software-update.json');
   const publish = require('../package.json').build.publish[0];
-  assert.equal(DEFAULT_UPDATE_URL, 'https://scenic.wanlian.cloud/admin/api/desktop-updates/stable');
+  assert.equal(DEFAULT_UPDATE_URL, 'https://api-test.wanlian.cloud/admin/api/desktop-updates/stable');
   assert.equal(publish.url, DEFAULT_UPDATE_URL);
-  assert.equal(config.apiURL, 'https://scenic.wanlian.cloud/admin/api/desktop-updates/latest');
+  assert.equal(config.apiURL, 'https://api-test.wanlian.cloud/admin/api/desktop-updates/latest');
   const { calls } = fixture({ apiURL: config.apiURL });
   assert.equal(calls.feed.url, config.apiURL);
   assert.equal(calls.feed.provider, 'custom');

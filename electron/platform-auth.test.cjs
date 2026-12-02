@@ -5,7 +5,8 @@ const { WEBSITE, API, CLIENT_NAME, authorizationURL, registerClient } = require(
 
 test('website and platform API use the current scenic environment', () => {
   assert.equal(WEBSITE, 'https://scenic.wanlian.cloud');
-  assert.equal(API, WEBSITE);
+  assert.equal(API, 'https://api-test.wanlian.cloud');
+  assert.notEqual(API, WEBSITE);
 });
 
 test('authorization URL carries desktop identity in the documented AES-GCM format', async () => {

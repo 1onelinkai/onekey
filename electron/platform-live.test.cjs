@@ -14,7 +14,7 @@ test('live adapter authenticates, scopes keys, refreshes once and refuses masked
   let searchFailure = false;
   const calls = [];
   const fetcher = async (url, options) => {
-    assert.equal(new URL(url).origin, 'https://scenic.wanlian.cloud');
+    assert.equal(new URL(url).origin, 'https://api-test.wanlian.cloud');
     const endpoint = new URL(url).pathname;
     const body = options.body ? JSON.parse(options.body) : {};
     calls.push({ endpoint, body });

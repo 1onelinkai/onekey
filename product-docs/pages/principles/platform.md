@@ -12,9 +12,11 @@ One Key 使用 `onekey` 客户端身份。登录前调用 `/sso/client/register`
 
 验证用户信息及刷新令牌沿用会话的 `onekey` 身份。旧会话没有此字段时仍按 router 处理，需要退出再登录才能切换身份。授权完成只关闭登录窗口并将主窗口置前。客户端注册为外部应用、拒绝授权、注册失败及会话校验失败均有明确提示。
 
+登录网页与 API 分开部署：`scenic.wanlian.cloud` 为静态网站，接口由 `api-test.wanlian.cloud` 提供。不能把 API 请求直接发到静态网站域名。
+
 ## API 的通用行为
 
-平台请求发往 `https://scenic.wanlian.cloud`，默认 JSON POST，部分端点 GET。设置 `Cache-Control: no-store`、客户端来源和环境头，并在认证请求附 Bearer token 与用户标识。
+平台请求发往 `https://api-test.wanlian.cloud`，默认 JSON POST，部分端点 GET。设置 `Cache-Control: no-store`、客户端来源和环境头，并在认证请求附 Bearer token 与用户标识。
 
 每次请求超时 30 秒，禁止重定向。接受响应业务 code 为 0 或 200；HTTP 401 可刷新 token 并重试一次。接口字段映射以当前实现为准，平台后端变化可能造成列表或统计读取失败。
 

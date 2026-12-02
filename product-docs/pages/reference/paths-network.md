@@ -35,7 +35,7 @@ Agent 自己的路径见[15 个 Agent 总表](/reference/agents/)。PATH 配置�
 
 ## 平台 API（当前实现）
 
-以下为相对 `https://scenic.wanlian.cloud` 的路径。它们是客户端实现依据，不是另行承诺的公开稳定 API 合约。
+以下为相对 `https://api-test.wanlian.cloud` 的路径。它们是客户端实现依据，不是另行承诺的公开稳定 API 合约。
 
 | 用途 | 方法与路径 |
 | --- | --- |

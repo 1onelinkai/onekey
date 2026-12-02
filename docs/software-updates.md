@@ -2,7 +2,7 @@
 
 适用：OneLinkAI macOS、Windows。接口匿名访问，统一使用 HTTPS。版本号使用 SemVer，如 `0.3.3`。
 
-当前环境更新服务：`https://scenic.wanlian.cloud`。软件更新使用独立地址配置。
+当前环境更新服务：`https://api-test.wanlian.cloud`。软件更新使用独立地址配置。
 
 ## 1. macOS 查询最新版本
 
