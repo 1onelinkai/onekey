@@ -1,7 +1,7 @@
 {
   "name": "onekey",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.0",
   "type": "module",
   "main": "electron/main.cjs",
   "description": "Unified desktop manager for AI coding tools and model configuration",
@@ -101,7 +101,7 @@
     "publish": [
       {
         "provider": "generic",
-        "url": "https://api-test.wanlian.cloud/admin/api/desktop-updates/stable",
+        "url": "https://api.onelinkai.cloud/admin/api/desktop-updates/stable",
         "useMultipleRangeRequest": false
       }
     ],

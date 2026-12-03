@@ -1,7 +1,7 @@
 const { createCipheriv, randomBytes } = require('node:crypto');
-const WEBSITE = 'https://scenic.wanlian.cloud';
-// The scenic website is hosted on OSS; its API runs on the test backend.
-const API = 'https://api-test.wanlian.cloud';
+const WEBSITE = 'https://www.onelinkai.cloud';
+// Production authorization pages use the website; API requests use the API origin.
+const API = 'https://api.onelinkai.cloud';
 const CLIENT_NAME = 'onekey';
 // Public authorization transport configuration for the platform's /authorize page.
 // This is not a token

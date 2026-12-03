@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const { directLoginReadyScript } = require('./platform-login-ready.cjs');
-const origin = 'https://scenic.wanlian.cloud';
+const origin = 'https://www.onelinkai.cloud';
 const callback = origin + '/onekey/callback?state=test';
 function page(overrides = {}) {
   const local = new Map(), session = new Map(), events = [];

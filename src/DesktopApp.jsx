@@ -635,7 +635,7 @@ export default function DesktopApp() {
         <div className="sidebar-bottom">
           <a
             className="nav-item"
-            href="https://scenic.wanlian.cloud"
+            href="https://www.onelinkai.cloud"
             target="_blank"
             rel="noreferrer"
           >

@@ -6,7 +6,7 @@
 
 One Key 使用 `onekey` 客户端身份。登录前调用 `/sso/client/register`，首次注册或业务码 362（已存在）均继续；注册失败时明确报错。
 
-登录窗口打开 `https://scenic.wanlian.cloud/authorize?enc=…`。授权数据携带 `clientType: web`（HTTPS 回调传输模式）、`clientName: onekey`、显示名 One Key 和时间戳，并按网站公开的 AES-256-GCM 格式编码。该配置用于传递授权数据，不能签发 token，也不能绕过登录和用户授权。
+登录窗口打开 `https://www.onelinkai.cloud/authorize?enc=…`。授权数据携带 `clientType: web`（HTTPS 回调传输模式）、`clientName: onekey`、显示名 One Key 和时间戳，并按网站公开的 AES-256-GCM 格式编码。该配置用于传递授权数据，不能签发 token，也不能绕过登录和用户授权。
 
 授权数据同时携带 `loginMode: "direct"`，使用 Router 0.1.8.1 的直接登录方案；`authScopes` 设置为 `{ "profile": true, "phone": true, "realName": false }`，申请昵称、头像和手机号，不申请真实姓名。该方案按接口说明仅用于开发和测试环境。
 
@@ -16,11 +16,11 @@ direct 模式以 onekey 客户端直接登录；旧 swap 模式先完成 router 
 
 针对授权网页 direct OAuth 分支漏发登录完成事件导致的持续加载，登录窗口在本次 onekey 授权上下文、专属令牌及用户信息均就绪后补发网页完成事件，恢复授权确认界面。仍由用户点击授权后返回令牌，不从网页中提前导入会话。
 
-登录网页与 API 分开部署：`scenic.wanlian.cloud` 为静态网站，接口由 `api-test.wanlian.cloud` 提供。不能把 API 请求直接发到静态网站域名。
+正式环境的登录授权页和控制台使用 `www.onelinkai.cloud`；平台 API 和更新接口使用 `api.onelinkai.cloud`。
 
 ## API 的通用行为
 
-平台请求发往 `https://api-test.wanlian.cloud`，默认 JSON POST，部分端点 GET。设置 `Cache-Control: no-store`、客户端来源和环境头，并在认证请求附 Bearer token 与用户标识。
+平台请求发往 `https://api.onelinkai.cloud`，默认 JSON POST，部分端点 GET。设置 `Cache-Control: no-store`、客户端来源和环境头，并在认证请求附 Bearer token 与用户标识。
 
 每次请求超时 30 秒，禁止重定向。接受响应业务 code 为 0 或 200；HTTP 401 可刷新 token 并重试一次。接口字段映射以当前实现为准，平台后端变化可能造成列表或统计读取失败。
 

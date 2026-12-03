@@ -3,19 +3,19 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { directLoginReadyScript } = require('../electron/platform-login-ready.cjs');
 (async () => {
-  const html = await (await fetch('https://scenic.wanlian.cloud')).text();
+  const html = await (await fetch('https://www.onelinkai.cloud')).text();
   const mainPath = html.match(/src="([^\"]*\/assets\/main-[^\"]+\.js)"/)?.[1];
   assert.ok(mainPath, 'find deployed main bundle');
-  const main = await (await fetch(new URL(mainPath, 'https://scenic.wanlian.cloud'))).text();
+  const main = await (await fetch(new URL(mainPath, 'https://www.onelinkai.cloud'))).text();
   const quickPath = main.match(/QuickLogin-[\w-]+\.js/)?.[0];
   assert.ok(quickPath, 'find deployed QuickLogin');
-  const quick = await (await fetch('https://scenic.wanlian.cloud/assets/' + quickPath)).text();
+  const quick = await (await fetch('https://www.onelinkai.cloud/assets/' + quickPath)).text();
   const start = quick.indexOf('fe=async()=>{');
   const end = quick.indexOf(',ne=()=>', start);
   assert.ok(start >= 0 && end > start, 'identify deployed OAuth callback function');
   const body = quick.slice(start + 3, end);
   const local = new Map(), session = new Map();
-  const callback = 'https://scenic.wanlian.cloud/onekey/callback?state=regression';
+  const callback = 'https://www.onelinkai.cloud/onekey/callback?state=regression';
   local.set('quickLoginContext', JSON.stringify({ clientName: 'onekey', loginMode: 'direct', callback }));
   let state = 'loading', poll;
   const ctx = {
@@ -27,7 +27,7 @@ const { directLoginReadyScript } = require('../electron/platform-login-ready.cjs
     // Simulate the actual Ud direct-success storage side effects, which omit
     // user-login-success. No real OAuth codes, credentials or tokens are used.
     Te: async () => { session.set('quickLoginDirectToken',JSON.stringify({access_token:'synthetic'})); local.set('user',JSON.stringify({userId:7}));return true; },
-    location:{origin:'https://scenic.wanlian.cloud',pathname:'/quickLogin'},
+    location:{origin:'https://www.onelinkai.cloud',pathname:'/quickLogin'},
     localStorage:{getItem:key=>local.get(key)},sessionStorage:{getItem:key=>session.get(key)},
     Event:class {constructor(type){this.type=type;}},
     window:{dispatchEvent:event=>{if(event.type==='user-login-success') state='auth';},addEventListener(){}},

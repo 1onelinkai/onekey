@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const { createDecipheriv, webcrypto } = require('node:crypto');
 const { WEBSITE, API, CLIENT_NAME, authorizationURL, registerClient } = require('./platform-auth.cjs');
 
-test('website and platform API use the current scenic environment', () => {
-  assert.equal(WEBSITE, 'https://scenic.wanlian.cloud');
-  assert.equal(API, 'https://api-test.wanlian.cloud');
+test('production authorization website and API use their respective origins', () => {
+  assert.equal(WEBSITE, 'https://www.onelinkai.cloud');
+  assert.equal(API, 'https://api.onelinkai.cloud');
   assert.notEqual(API, WEBSITE);
 });
 
